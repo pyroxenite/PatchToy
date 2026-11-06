@@ -1331,6 +1331,17 @@ button.sb-item:hover {
     white-space: nowrap;
     transition: color 200ms, border-color 200ms, background-color 200ms;
 }
+.sb-mcp {
+    cursor: pointer;
+}
+.sb-mcp:hover {
+    color: var(--text-dim);
+    border-color: var(--border-strong);
+}
+.sb-mcp:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 1px;
+}
 .sb-mcp .sb-led {
     background: var(--border-strong);
 }
@@ -5187,6 +5198,135 @@ button.pt-crumb:hover .pt-i {
 .pt-modal--shortcuts .pt-modal-footer {
     display: flex;
     gap: 6px;
+}
+
+/* ================= Connect an AI agent (src/ui/help/McpDialog.js) ================= */
+.pt-modal--mcp {
+    width: 640px;
+    max-width: calc(100vw - 32px);
+}
+.pt-modal--mcp .pt-modal-body {
+    overflow-y: auto;
+}
+.mcp-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--well);
+    font-size: 12px;
+    color: var(--text-dim);
+}
+.mcp-status .sb-led { background: var(--border-strong); }
+.mcp-status.is-connected {
+    color: var(--accent);
+    border-color: rgba(255, 92, 43, 0.45);
+    background: var(--accent-soft);
+}
+.mcp-status.is-connected .sb-led {
+    background: var(--accent);
+    box-shadow: 0 0 5px rgba(255, 92, 43, 0.9);
+}
+.mcp-step {
+    margin-bottom: 16px;
+}
+.mcp-step-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text);
+}
+.mcp-step-title--sub {
+    margin-top: 12px;
+    font-size: 12.5px;
+}
+.mcp-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    -webkit-font-smoothing: none;
+}
+.mcp-text {
+    margin: 0 0 8px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--text-dim);
+}
+.mcp-text--faint { color: var(--text-faint); font-size: 11.5px; }
+.mcp-text code, .mcp-text b { color: var(--text); }
+.mcp-text code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 1px 4px;
+    border-radius: var(--r-xs);
+    background: var(--well);
+    word-break: break-all;
+}
+.mcp-text a { color: var(--accent); }
+.mcp-seg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+.mcp-seg--os .mcp-seg-btn { height: 20px; font-size: 11px; }
+.mcp-seg-btn {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 11.5px;
+    cursor: pointer;
+}
+.mcp-seg-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.mcp-seg-btn[aria-selected="true"] {
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-color: var(--accent);
+    font-weight: 600;
+}
+.mcp-seg--os .mcp-seg-btn[aria-selected="true"] {
+    color: var(--text);
+    background: var(--raised);
+    border-color: var(--border-strong);
+}
+.mcp-code {
+    position: relative;
+    margin: 0 0 10px;
+}
+.mcp-code pre {
+    margin: 0;
+    padding: 10px 70px 10px 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--well);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-all;
+    user-select: text;
+}
+.mcp-code .mcp-copy {
+    position: absolute;
+    top: 6px;
+    right: 6px;
 }
 
 /* ================= MIDI learn (src/ui/MidiLearnUI.js) ================= */

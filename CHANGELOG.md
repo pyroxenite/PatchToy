@@ -5,6 +5,12 @@
 PatchToy 2.0 is a redesign of the whole editor plus a community layer: share links,
 user pages, a public gallery and forks. Projects saved with 1.x open unchanged.
 
+### AI agents (MCP) for everyone
+- **`npx -y patchtoy-mcp`**: the MCP server is an npm package. Installed that way it drives https://patchtoy.com in a hidden browser and keeps projects in `~/PatchToy`; no clone or dev server needed. Works with any MCP client.
+- **MCP pill → Connect an AI agent**: setup for Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Codex, Gemini CLI and any other client, on macOS, Windows and Linux.
+- **Watch live on patchtoy.com**: the `open_in_browser` tool opens a pairing link; PatchToy asks before it connects, then paired tabs reconnect by themselves. **Disconnect this browser** forgets the pairing.
+- Activity messages use the agent's name ("Cursor added Noise node").
+
 ### Render 3D (new)
 - **Render 3D node**: rasterized meshes inside one node, output as textures (HDR color, depth, normal) so every effect, Feedback and scene works on them. Lazy rendering (hidden scenes / off-screen outputs cost nothing), MSAA, automatic size following the output and the render-quality governor.
 - **Meshes**: Box, Sphere, Torus, Plane, Grid, Cylinder / cone, Torus Knot, Bird, Points, Text Mesh; **Mesh** (transform, instancing, displacement), **Group 3D**.

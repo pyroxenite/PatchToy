@@ -7,10 +7,14 @@
  *     dev server (same-origin /__patchtoy/bridge-probe) whether the MCP server
  *     is listening and for its live-pairing token, so dev tabs pair by
  *     themselves. ?bridge=PORT picks another port, ?bridgeToken=T a token.
- *   - Production builds: off, unless you opt in from the devtools console with
- *     localStorage.patchtoyBridge = 'on' AND open a pairing URL with
- *     ?bridge=PORT&bridgeToken=T (from the MCP server's get_status pair_url).
- *     A link alone can't turn it on.
+ *   - Production builds (patchtoy.com): off until a pairing URL
+ *     ?bridge=PORT&bridgeToken=T (the MCP server's open_in_browser tool or
+ *     get_status pair_url) is opened AND the user allows it in the dialog that
+ *     link shows (or ran localStorage.patchtoyBridge = 'on' beforehand). A link
+ *     alone can't turn it on. Once a server proved it holds the token, the
+ *     pairing is kept in localStorage (PAIRING_KEY), so later tabs reconnect by
+ *     themselves (the installed server keeps its token across restarts).
+ *     Settings: "Disconnect this browser" in the MCP dialog (forgetPairing).
  *   - Disable with ?bridge=off or localStorage.patchtoyBridge = 'off'.
  *
  * Security: the page sends its token and a random nonce in hello; the server
@@ -44,11 +48,16 @@
  *   'patchtoy:activity'      detail {message}   (emitted by AutomationAPI)
  */
 import { AutomationAPI } from './AutomationAPI.js';
+import { UIHelpers } from '../ui/UIHelpers.js';
 
 const DEFAULT_PORT = 7878;
 const MAX_FAILURES = 8;
 const MAX_BACKOFF_MS = 30000;
 const PROOF_CONTEXT = 'patchtoy-bridge-v1:'; // mcp/lib/auth.mjs serverProof()
+/** localStorage: {port, token} of the server this browser paired with (production builds). */
+const PAIRING_KEY = 'patchtoy_bridge_pairing';
+const OPT_IN_KEY = 'patchtoyBridge';
+const SESSION_KEY = 'patchtoy_bridge_params';
 /** Responses longer than this (JSON characters) go out as chunk frames (mcp/lib/bridge.mjs). */
 const CHUNK_CHARS = 1024 * 1024;
 /** Methods that never wait for the command queue. */
@@ -391,9 +400,10 @@ export class BridgeClient {
         this.gaveUp = false;
         this.authFailed = false;
         this.lastConnectedAt = Date.now();
-        this.agentName = String(msg.agentName || 'Claude').slice(0, 60);
+        this.agentName = String(msg.agentName || 'Agent').slice(0, 60);
         this.api.agentName = this.agentName;
         this.connected = true;
+        this.onPaired?.({ port: this.port, token: conn.token });
         console.info(`[bridge] connected to ${msg.server || 'MCP server'} on port ${this.port} (${this.headless ? 'headless' : 'live'} mode)`);
         this._emitStatus();
         return true;
@@ -437,46 +447,103 @@ export function parseBridgePort(raw) {
     return n >= 1024 && n <= 65535 ? n : null;
 }
 
+function readJson(storage, key) {
+    try { return JSON.parse(storage.getItem(key) || 'null'); } catch (e) { return null; }
+}
+
+/** This browser paired with an MCP server before (production builds). */
+export function hasPairing() {
+    try { return localStorage.getItem(OPT_IN_KEY) === 'on' && !!readJson(localStorage, PAIRING_KEY)?.token; } catch (e) { return false; }
+}
+
+/** Forget the pairing and disconnect this tab (MCP dialog: "Disconnect this browser"). */
+export function forgetPairing() {
+    try {
+        localStorage.removeItem(PAIRING_KEY);
+        if (localStorage.getItem(OPT_IN_KEY) === 'on') localStorage.removeItem(OPT_IN_KEY);
+        sessionStorage.removeItem(SESSION_KEY);
+    } catch (e) { /* ignore */ }
+    const client = window.__patchtoyBridge;
+    if (client) {
+        client.stop();
+        window.__patchtoyBridge = null;
+        window.dispatchEvent(new CustomEvent('patchtoy:bridge-status', { detail: { connected: false } }));
+    }
+}
+
+/** The one-time question a pairing link asks on a production build. */
+function askToAllow() {
+    return UIHelpers.choose({
+        title: 'Let an AI agent use PatchToy?',
+        message: 'A PatchToy MCP server on this computer wants to connect to this tab. Your agent will be able to open, build and edit patches here and save them on your computer. Only allow this if you asked your agent to show PatchToy in your browser. Your browser may then ask to allow access to devices on your local network: allow that too.',
+        buttons: [
+            { label: 'Not now', value: false },
+            { label: 'Allow', value: true, variant: 'primary' },
+        ],
+    }).then(v => v === true);
+}
+
+function stripTokenFromAddressBar() {
+    try {
+        const u = new URL(window.location.href);
+        if (!u.searchParams.has('bridgeToken') && !u.searchParams.has('bridge')) return;
+        u.searchParams.delete('bridgeToken');
+        u.searchParams.delete('bridge');
+        history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    } catch (e) { /* ignore */ }
+}
+
 /**
- * Initialise the bridge for a PatchToy instance. Returns the client or null
- * when the bridge is disabled.
+ * Initialise the bridge for a PatchToy instance. Resolves to the client, or null
+ * when the bridge is disabled (or the user declined a pairing link).
  */
-export function initAutomationBridge(toy) {
+export async function initAutomationBridge(toy) {
     if (!toy) return null;
     const urlParams = new URLSearchParams(window.location.search);
 
     // The app strips the query string when it loads a project file, so a
     // reload (e.g. Vite HMR) would forget ?bridge/headless/bridgeToken.
     // Remember them for the lifetime of this tab.
-    const STORE_KEY = 'patchtoy_bridge_params';
-    let stored = null;
-    try { stored = JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null'); } catch (e) { /* ignore */ }
+    const stored = readJson(sessionStorage, SESSION_KEY);
     const fromUrl = urlParams.has('bridge') || urlParams.has('bridgeToken');
-    const params = fromUrl
+    let params = fromUrl
         ? { bridge: urlParams.get('bridge'), headless: urlParams.get('headless'), bridgeToken: urlParams.get('bridgeToken') }
         : (stored || {});
 
-    const raw = params.bridge;
-    if (raw === 'off' || raw === '0' || raw === 'false') return null;
+    const raw0 = params.bridge;
+    if (raw0 === 'off' || raw0 === '0' || raw0 === 'false') return null;
 
     const isDev = isDevBuild();
     let storageFlag = null;
-    try { storageFlag = localStorage.getItem('patchtoyBridge'); } catch (e) { /* ignore */ }
+    try { storageFlag = localStorage.getItem(OPT_IN_KEY); } catch (e) { /* ignore */ }
     if (storageFlag === 'off') return null;
-    const explicit = raw !== undefined && raw !== null;
+    let persist = false;
 
     if (!isDev) {
-        // Production: never because of a link alone
+        // Production: never because of a link alone. A pairing link asks the user once.
+        if (storageFlag !== 'on' && fromUrl && params.bridgeToken && params.headless !== '1') {
+            if (!(await askToAllow())) {
+                stripTokenFromAddressBar();
+                return null;
+            }
+            try { localStorage.setItem(OPT_IN_KEY, 'on'); } catch (e) { /* ignore */ }
+            storageFlag = 'on';
+        }
         if (storageFlag !== 'on') {
-            if (explicit) console.warn('[bridge] ignoring ?bridge in this build. To pair with a local MCP server, run localStorage.patchtoyBridge = "on" in the console and open the pairing URL again.');
+            if (fromUrl) console.warn('[bridge] ignoring ?bridge in this build: open the pairing link from your agent (open_in_browser) and allow it.');
             return null;
         }
         if (!params.bridgeToken) {
-            console.warn('[bridge] opt-in is on but the URL has no bridgeToken: open the pairing URL (get_status pair_url).');
-            return null;
+            // A tab of a browser that paired before: reconnect to the same server
+            const pairing = readJson(localStorage, PAIRING_KEY);
+            if (!pairing?.token) return null;
+            params = { bridge: String(pairing.port || DEFAULT_PORT), headless: null, bridgeToken: pairing.token };
         }
+        persist = params.headless !== '1';
     }
 
+    const raw = params.bridge;
+    const explicit = raw !== undefined && raw !== null;
     const port = parseBridgePort(raw);
     if (port === null) {
         console.warn(`[bridge] invalid ?bridge port ${JSON.stringify(raw)} (use 1024-65535, or a bare ?bridge for ${DEFAULT_PORT}); bridge disabled`);
@@ -486,7 +553,7 @@ export function initAutomationBridge(toy) {
     const token = typeof params.bridgeToken === 'string' && params.bridgeToken ? params.bridgeToken : null;
 
     if (fromUrl) {
-        try { sessionStorage.setItem(STORE_KEY, JSON.stringify(params)); } catch (e) { /* ignore */ }
+        try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(params)); } catch (e) { /* ignore */ }
         // Keep the secret out of the address bar / history (sessionStorage keeps it for reloads)
         if (token) {
             try {
@@ -497,7 +564,15 @@ export function initAutomationBridge(toy) {
         }
     }
 
-    const client = new BridgeClient(toy, { port, headless, token, explicit }).start();
+    const client = new BridgeClient(toy, { port, headless, token, explicit });
+    // Remember the pairing only once a server proved it holds the token (a link with a
+    // wrong token can't replace a working pairing)
+    if (persist) {
+        client.onPaired = ({ port: p, token: t }) => {
+            try { localStorage.setItem(PAIRING_KEY, JSON.stringify({ port: p, token: t })); } catch (e) { /* ignore */ }
+        };
+    }
+    client.start();
     window.__patchtoyBridge = client;
     return client;
 }

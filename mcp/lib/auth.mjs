@@ -27,6 +27,21 @@ export function makeToken(bytes = 32) {
     return crypto.randomBytes(bytes).toString('base64url');
 }
 
+/**
+ * A pairing token kept in `file` (0600) across runs, created on first use. The installed
+ * server (npx patchtoy-mcp) uses it so a tab paired once reconnects after every restart.
+ */
+export function persistentToken(file) {
+    try {
+        const t = fs.readFileSync(file, 'utf8').trim();
+        if (/^[A-Za-z0-9_-]{32,}$/.test(t)) return t;
+    } catch { /* first run */ }
+    const token = makeToken();
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(file, token + '\n', { mode: 0o600 });
+    return token;
+}
+
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest();
 
 /** Constant-time token comparison. Empty or non-string values never match. */

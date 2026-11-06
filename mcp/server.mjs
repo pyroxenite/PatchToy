@@ -7,13 +7,15 @@
  * See mcp/README.md.
  *
  * Environment:
- *   PATCHTOY_URL           app URL (default http://localhost:5173; Vite is auto-started if unreachable)
+ *   PATCHTOY_URL           app URL (default http://localhost:5173 in a checkout, where Vite is auto-started
+ *                          if unreachable; https://patchtoy.com when installed from npm)
+ *   PATCHTOY_HOME          installed from npm: work folder for projects/, exports/ (default ~/PatchToy)
  *   PATCHTOY_BRIDGE_PORT   WebSocket bridge port (default 7878; 0 = random)
  *   PATCHTOY_CLIENT_MODE   auto | live | headless (default auto)
  *   PATCHTOY_CHROME_PATH   Chrome/Chromium executable (default: system Chrome)
  *   PATCHTOY_PROJECTS_DIR  projects directory (default <repo>/projects)
  *   PATCHTOY_HEADED=1      show the auto-launched browser window
- *   PATCHTOY_AGENT_NAME    name shown in the app's activity messages (default Claude)
+ *   PATCHTOY_AGENT_NAME    name shown in the app's activity messages (default: from the MCP client)
  *   PATCHTOY_ALLOWED_ORIGINS  extra page origins the bridge accepts (exact; see README "Security")
  *   PATCHTOY_SAVE_DIRS     extra folders save_path may write to (default: repo, temp folder)
  */
@@ -22,6 +24,18 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { PatchToySession } from './lib/session.mjs';
 import { createTools, SERVER_INSTRUCTIONS } from './lib/tools.mjs';
 import { log, warn } from './lib/log.mjs';
+
+/** Name shown in the app ("Cursor added Noise node") from the MCP client's clientInfo. */
+export function agentNameFor(info) {
+    const n = `${info?.title || ''} ${info?.name || ''}`;
+    const known = [
+        [/claude/i, 'Claude'], [/cursor/i, 'Cursor'], [/windsurf|codeium/i, 'Windsurf'], [/codex/i, 'Codex'],
+        [/gemini/i, 'Gemini'], [/copilot|visual studio code|vscode/i, 'Copilot'], [/zed/i, 'Zed'],
+        [/cline/i, 'Cline'], [/goose/i, 'Goose'], [/continue/i, 'Continue'],
+    ];
+    for (const [re, name] of known) if (re.test(n)) return name;
+    return 'Agent';
+}
 
 function errorPayload(err) {
     const out = { error: err?.message || String(err) };
@@ -35,9 +49,16 @@ async function main() {
     await session.start();
 
     const server = new McpServer(
-        { name: 'patchtoy', version: '1.0.0' },
+        { name: 'patchtoy', version: '2.0.0' },
         { instructions: SERVER_INSTRUCTIONS, capabilities: { tools: {} } }
     );
+    if (!process.env.PATCHTOY_AGENT_NAME) {
+        server.server.oninitialized = () => {
+            const name = agentNameFor(server.server.getClientVersion());
+            session.agentName = name;
+            session.bridge.agentName = name;
+        };
+    }
 
     for (const tool of createTools(session)) {
         server.registerTool(

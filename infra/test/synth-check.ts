@@ -174,6 +174,7 @@ assert.throws(() => synthBackend(true, { enableUserPublicIndex: true }), /one GS
   const csp = policies[0].Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy;
   assert.ok(csp.includes('img-src') && csp.includes('https://*.cloudfront.net'), 'CSP img-src misses thumbnails');
   assert.ok(csp.includes('https://*.s3.eu-west-3.amazonaws.com'), 'CSP connect-src misses S3 uploads');
+  assert.ok(csp.includes('ws://127.0.0.1:*'), 'CSP connect-src misses the local MCP bridge');
   for (const d of ["object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "form-action 'self'"]) {
     assert.ok(csp.includes(d), `CSP misses ${d}`);
   }

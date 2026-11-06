@@ -1072,10 +1072,12 @@ class PatchToy {
 // Start the application
 window.toy = new PatchToy();
 
-// AI automation bridge for the MCP server (mcp/server.mjs): dev server only, or a production
-// build after the explicit opt-in localStorage.patchtoyBridge = 'on' (a link alone can't enable
-// it; the page also needs the pairing token). Loaded lazily so production builds don't pay for it.
-if (import.meta.env?.DEV || (() => { try { return localStorage.getItem('patchtoyBridge') === 'on'; } catch (e) { return false; } })()) {
+// AI automation bridge for the MCP server (mcp/server.mjs): dev server, or a production build
+// that paired before (localStorage.patchtoyBridge = 'on') or opens a pairing link (the user is
+// asked first: a link alone can't enable it). Loaded lazily so production builds don't pay for it.
+if (import.meta.env?.DEV
+    || (() => { try { return localStorage.getItem('patchtoyBridge') === 'on'; } catch (e) { return false; } })()
+    || new URLSearchParams(location.search).has('bridgeToken')) {
     import('./src/automation/BridgeClient.js')
         .then(m => m.initAutomationBridge(window.toy))
         .catch(err => console.warn('[bridge] failed to initialise:', err));

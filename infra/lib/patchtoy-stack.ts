@@ -69,8 +69,9 @@ export function siteCsp({
     // a whole-CDN allowance would let old libraries on it act as CSP bypass gadgets.
     `script-src 'self' 'unsafe-eval' ${MONACO_CDN}`,
     `style-src 'self' 'unsafe-inline' ${MONACO_CDN}`,
-    // API + direct thumbnail uploads to S3 (presigned POST) + Monaco's AMD loader
-    `connect-src 'self' ${[...apiOrigins, ...uploadOrigins].join(' ')} ${MONACO_CDN}`,
+    // API + direct thumbnail uploads to S3 (presigned POST) + Monaco's AMD loader + the local
+    // MCP / I/O bridges on the user's own computer (token-authenticated, mcp/README.md)
+    `connect-src 'self' ${[...apiOrigins, ...uploadOrigins].join(' ')} ${MONACO_CDN} ws://127.0.0.1:*`,
     // Project thumbnails are served by the backend's CloudFront distribution
     `img-src 'self' data: blob: ${thumbnailOrigins.join(' ')}`,
     `font-src 'self' data: ${MONACO_CDN}`,

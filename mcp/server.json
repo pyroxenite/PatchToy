@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.pyroxenite/patchtoy",
+  "title": "PatchToy",
+  "description": "Create, edit, compile and render node-based GLSL shaders in PatchToy (patchtoy.com).",
+  "websiteUrl": "https://patchtoy.com",
+  "repository": {
+    "url": "https://github.com/pyroxenite/PatchToy",
+    "source": "github",
+    "subfolder": "mcp"
+  },
+  "version": "2.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "patchtoy-mcp",
+      "version": "2.0.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "PATCHTOY_HOME",
+          "description": "Folder for projects, exports and the browser pairing token",
+          "format": "filepath",
+          "default": "~/PatchToy"
+        },
+        {
+          "name": "PATCHTOY_CHROME_PATH",
+          "description": "Chrome or Chromium executable for the background browser (default: system Chrome or Edge)",
+          "format": "filepath"
+        },
+        {
+          "name": "PATCHTOY_BRIDGE_PORT",
+          "description": "Local WebSocket port that PatchToy tabs connect to",
+          "format": "number",
+          "default": "7878"
+        }
+      ]
+    }
+  ]
+}

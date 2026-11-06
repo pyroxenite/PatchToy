@@ -1,0 +1,41 @@
+{
+  "name": "patchtoy-mcp",
+  "version": "2.0.0",
+  "mcpName": "io.github.pyroxenite/patchtoy",
+  "description": "MCP server for PatchToy (patchtoy.com): lets any AI agent create, edit, compile and render node-based GLSL shaders",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "patchtoy",
+    "glsl",
+    "shader",
+    "webgl",
+    "ai-agent"
+  ],
+  "homepage": "https://patchtoy.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pyroxenite/PatchToy.git",
+    "directory": "mcp"
+  },
+  "type": "module",
+  "bin": {
+    "patchtoy-mcp": "server.mjs"
+  },
+  "files": [
+    "server.mjs",
+    "lib/",
+    "!lib/io-bridge.mjs",
+    "!lib/osc.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "playwright-core": "^1.64.1",
+    "ws": "^8.22.0",
+    "zod": "^4.6.7"
+  }
+}

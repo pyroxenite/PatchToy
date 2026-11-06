@@ -3,20 +3,35 @@
  * auto-launched Vite / headless Chrome, and serializes all app operations.
  * Shared by the MCP server (server.mjs) and the CLI (cli.mjs).
  */
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BridgeServer, BridgeError, redactUrl } from './bridge.mjs';
-import { makeToken, createOriginPolicy, registeredDevOrigins, registeredDevServers, devServerRole, normalizeOrigin, writePairingFile, removePairingFile } from './auth.mjs';
+import { makeToken, persistentToken, createOriginPolicy, registeredDevOrigins, registeredDevServers, devServerRole, normalizeOrigin, writePairingFile, removePairingFile } from './auth.mjs';
 import { ensureApp, launchBrowser } from './launcher.mjs';
 import { ProjectStore, ProjectError } from './projects.mjs';
 import { log, warn } from './log.mjs';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** Repo-relative path when inside the repo, absolute otherwise. */
+/**
+ * Installed from npm (npx patchtoy-mcp) rather than run from a PatchToy checkout: the app is
+ * https://patchtoy.com and the work folder (projects, exports, pairing token) is ~/PatchToy
+ * (PATCHTOY_HOME), which then plays the role of the repo root everywhere.
+ */
+export const STANDALONE = !fs.existsSync(path.join(REPO_ROOT, 'vite.config.js'));
+export const WORK_ROOT = STANDALONE
+    ? path.resolve(process.env.PATCHTOY_HOME || path.join(os.homedir(), 'PatchToy'))
+    : REPO_ROOT;
+const PUBLIC_APP_URL = 'https://patchtoy.com/';
+const PUBLIC_ORIGINS = ['https://patchtoy.com', 'https://www.patchtoy.com'];
+
+/** Path relative to the work folder when inside it, absolute otherwise. */
 export function displayPath(p) {
     if (!p) return p;
-    const rel = path.relative(REPO_ROOT, p);
+    const rel = path.relative(WORK_ROOT, p);
     return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : p;
 }
 
@@ -31,11 +46,12 @@ export class ToolError extends Error {
 export class PatchToySession {
     constructor(opts = {}) {
         const env = process.env;
-        this.repoRoot = opts.repoRoot || REPO_ROOT;
-        this.appUrl = (opts.appUrl || env.PATCHTOY_URL || 'http://localhost:5173').replace(/\/+$/, '/');
+        this.standalone = opts.standalone ?? (STANDALONE && !opts.repoRoot);
+        this.repoRoot = opts.repoRoot || WORK_ROOT;
+        this.appUrl = (opts.appUrl || env.PATCHTOY_URL || (this.standalone ? PUBLIC_APP_URL : 'http://localhost:5173')).replace(/\/+$/, '/');
         const portEnv = env.PATCHTOY_BRIDGE_PORT;
         this.bridgePort = opts.bridgePort ?? (portEnv !== undefined && portEnv !== '' ? parseInt(portEnv, 10) : 7878);
-        this.agentName = opts.agentName || env.PATCHTOY_AGENT_NAME || 'Claude';
+        this.agentName = opts.agentName || env.PATCHTOY_AGENT_NAME || 'Agent'; // server.mjs: the MCP client's name
         this.clientMode = opts.clientMode || env.PATCHTOY_CLIENT_MODE || 'auto'; // auto | live | headless
         this.headed = opts.headed ?? env.PATCHTOY_HEADED === '1';
         this.persistActive = opts.persistActive ?? true;
@@ -43,7 +59,7 @@ export class PatchToySession {
 
         // Browser origins the bridge accepts: the app URL, PATCHTOY_ALLOWED_ORIGINS and the
         // PatchToy Vite dev servers running from this repo (vite.config.js registers them).
-        const allowedOrigins = [this.appUrl, ...(env.PATCHTOY_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)];
+        const allowedOrigins = [this.appUrl, ...(this.standalone ? PUBLIC_ORIGINS : []), ...(env.PATCHTOY_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)];
         const repoRoot = this.repoRoot;
         this.bridge = new BridgeServer({
             port: this.bridgePort,
@@ -59,7 +75,8 @@ export class PatchToySession {
         // Live pairing: the user's own tabs authenticate with this per-run token. The PatchToy
         // dev server hands it to same-origin pages (vite.config.js); otherwise open pairUrl().
         // Off in headless-only sessions (tests, the CLI without --live) unless select_client asks.
-        this.pairingToken = makeToken();
+        // Installed server: the token is kept in the work folder, so a paired tab survives restarts.
+        this.pairingToken = this.standalone ? persistentToken(path.join(this.repoRoot, '.bridge-token')) : makeToken();
         this.livePairing = false;
         this._wantLivePairing = opts.livePairing ?? (this.clientMode !== 'headless');
         this._pairingFile = null;
@@ -146,6 +163,10 @@ export class PatchToySession {
         this._wantLivePairing = on;
         if (on) {
             this.bridge.addToken(this.pairingToken, 'live');
+            if (this.standalone) {
+                log(`live tabs: call open_in_browser (or open pair_url from get_status) to pair a ${normalizeOrigin(this.appUrl)} tab; paired tabs reconnect by themselves`);
+                return;
+            }
             try {
                 this._pairingFile = writePairingFile(this.repoRoot, this.bridge.port, this.pairingToken);
             } catch (e) { warn('could not write the live pairing file', e.message); }
@@ -164,6 +185,44 @@ export class PatchToySession {
         u.searchParams.set('bridge', String(this.bridge.port || this.bridgePort || 7878));
         u.searchParams.set('bridgeToken', this.pairingToken);
         return u.href;
+    }
+
+    /**
+     * Open the pairing URL in the user's default browser (open_in_browser). Resolves once a
+     * live tab connected or after waitMs: the user has to allow the connection in PatchToy
+     * (and Chrome may ask for local network access).
+     */
+    async openInBrowser({ open = true, waitMs = 45000 } = {}) {
+        this.setLivePairing(true);
+        if (!this.livePairing) throw new ToolError('The bridge has no port, so no tab can pair with this server.');
+        const live = () => this.bridge.readyClients().find(c => c.role === 'live');
+        const already = live();
+        if (already) return { connected: true, already_connected: true, client: already.summary() };
+        const url = this.pairUrl();
+        if (open) {
+            const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
+                : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+                    : ['xdg-open', [url]];
+            try {
+                const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+                child.on('error', (e) => warn(`could not open the browser (${cmd}): ${e.message}`));
+                child.unref();
+            } catch (e) {
+                warn(`could not open the browser (${cmd}): ${e.message}`);
+            }
+        }
+        try {
+            const c = await this.bridge.waitForClient(cl => cl.role === 'live', waitMs);
+            return { connected: true, client: c.summary() };
+        } catch {
+            return {
+                connected: false,
+                pair_url: url,
+                hint: open
+                    ? 'The tab did not connect yet. Ask the user to click Allow in PatchToy (and to allow local network access if the browser asks), or to open pair_url themselves.'
+                    : 'Give pair_url to the user to open in their browser (it holds a secret: do not post it anywhere else).',
+            };
+        }
     }
 
     /** The connected page that holds `slug` loaded, if any. */
@@ -243,6 +302,8 @@ export class PatchToySession {
             }
             if (!this.context) {
                 this.context = await this.browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+                // A production build (https://patchtoy.com) only loads the bridge after this opt-in
+                await this.context.addInitScript(() => { try { localStorage.setItem('patchtoyBridge', 'on'); } catch (e) { /* opaque origin */ } });
             }
             if (this.headlessPage?.page && !this.headlessPage.page.isClosed()) {
                 try { await this.headlessPage.page.close(); } catch { /* ignore */ }

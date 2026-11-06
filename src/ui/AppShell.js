@@ -8,6 +8,7 @@ import { ParamsPanel } from './ParamsPanel.js';
 import { audioEngine } from '../services/AudioEngine.js';
 import { OutputPanel } from '../output/OutputPanel.js';
 import { HelpCenter } from './help/HelpCenter.js';
+import { McpDialog } from './help/McpDialog.js';
 
 const LIBRARY_OPEN_KEY = 'patchtoy_ui_library_open';
 
@@ -231,6 +232,17 @@ export class AppShell {
             this.setCompileState({ compiling: true });
         });
 
+        const pill = document.getElementById('mcpStatus');
+        if (pill) {
+            const openDialog = () => {
+                this.mcpDialog ||= new McpDialog(this.app);
+                this.mcpDialog.toggle();
+            };
+            pill.addEventListener('click', openDialog);
+            pill.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDialog(); }
+            });
+        }
         this.renderBridge();
     }
 
@@ -239,8 +251,8 @@ export class AppShell {
         if (!pill) return;
         pill.classList.toggle('is-connected', this.bridge.connected);
         const tip = this.bridge.connected
-            ? `MCP bridge connected${this.bridge.clientName ? ` · ${this.bridge.clientName}` : ''}`
-            : 'MCP bridge: not connected';
+            ? `${this.bridge.clientName || 'AI agent'} connected (MCP) · click for details`
+            : 'Connect an AI agent (MCP)';
         pill.setAttribute('data-tip', tip);
         UIHelpers.refreshTooltip(pill);
     }

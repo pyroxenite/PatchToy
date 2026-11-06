@@ -88,6 +88,9 @@ const CHROME_ARGS = [
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',
+    // https://patchtoy.com reaching the bridge on 127.0.0.1 would otherwise need the Local
+    // Network Access permission, which a headless browser can't be asked for
+    '--disable-features=LocalNetworkAccessChecks',
 ];
 
 /**

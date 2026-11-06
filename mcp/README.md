@@ -1,6 +1,30 @@
 # PatchToy MCP server
 
-An [MCP](https://modelcontextprotocol.io) server that lets an AI agent (Claude Code, Claude Desktop, any MCP client) **create, view, edit, compile and render PatchToy projects** on its own.
+An [MCP](https://modelcontextprotocol.io) server that lets an AI agent (Claude, Cursor, Copilot, Codex, Gemini, any MCP client) **create, view, edit, compile and render PatchToy projects** on its own.
+
+## Quick start (no clone needed)
+
+Needs [Node.js](https://nodejs.org) 18+ and Google Chrome or Microsoft Edge. Add this stdio server to your MCP client:
+
+```bash
+npx -y patchtoy-mcp            # Windows clients: cmd /c npx -y patchtoy-mcp
+```
+
+```bash
+claude mcp add --scope user patchtoy -- npx -y patchtoy-mcp      # Claude Code
+codex mcp add patchtoy -- npx -y patchtoy-mcp                     # Codex
+gemini mcp add --scope user patchtoy npx -y patchtoy-mcp          # Gemini CLI
+```
+
+```json
+{ "mcpServers": { "patchtoy": { "command": "npx", "args": ["-y", "patchtoy-mcp"] } } }
+```
+
+(Claude Desktop, Cursor, Windsurf and most clients; VS Code names the key `servers`.) The **MCP** pill in PatchToy's status bar shows the same instructions for each client and OS.
+
+Installed this way, the server drives **https://patchtoy.com** in a hidden browser and keeps its files in `~/PatchToy` (`PATCHTOY_HOME`): projects in `projects/`, exports in `exports/`. To watch the agent work, ask it to *show PatchToy in your browser*: the `open_in_browser` tool opens a pairing link, PatchToy asks you to allow the connection (and Chrome may ask for local network access), and from then on your patchtoy.com tabs reconnect whenever the server runs (its token is kept in `~/PatchToy/.bridge-token`). **MCP pill → Disconnect this browser** forgets the pairing.
+
+The rest of this file covers running it from a checkout of this repo, which uses the local Vite dev server instead.
 
 It doesn't re-implement the node graph in Node.js. It drives a **running instance of the real app** over a local WebSocket bridge, so dynamic ports (Blend, ForLoop, polymorphic math nodes), custom GLSL nodes, real WebGL compile errors and rendering all behave exactly as they do for a user.
 
@@ -36,14 +60,15 @@ Run `node mcp/server.mjs` as a stdio server (absolute path recommended). All pat
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PATCHTOY_URL` | `http://localhost:5173` | App URL. If nothing answers there (and it's local), the server starts Vite (`vite --port <port> --strictPort`) from the repo root and stops it on exit. An already-running dev server is reused. |
+| `PATCHTOY_URL` | `http://localhost:5173` (`https://patchtoy.com` when installed from npm) | App URL. If nothing answers there (and it's local), the server starts Vite (`vite --port <port> --strictPort`) from the repo root and stops it on exit. An already-running dev server is reused. |
 | `PATCHTOY_BRIDGE_PORT` | `7878` | WebSocket bridge port (`0` = random). If 7878 is taken (e.g. a second Claude session), a random port is used and live mode is unavailable for that instance. |
 | `PATCHTOY_CLIENT_MODE` | `auto` | `auto` (prefer the user's tab), `live` (only the user's tab) or `headless` (never touch the user's tab). |
 | `PATCHTOY_CHROME_PATH` | system Chrome | Browser executable for headless mode. |
 | `PATCHTOY_CHROME_ARGS` | – | Extra space-separated Chrome flags for headless mode (CI: `--use-angle=swiftshader`). |
 | `PATCHTOY_HEADED` | unset | `1` shows the auto-launched browser window. |
 | `PATCHTOY_PROJECTS_DIR` | `<repo>/projects` | Where project files live. |
-| `PATCHTOY_AGENT_NAME` | `Claude` | Name used in the app's activity messages ("Claude added Noise node"). |
+| `PATCHTOY_HOME` | `~/PatchToy` | Installed from npm only: the work folder (projects, exports, pairing token) that stands in for the repo. |
+| `PATCHTOY_AGENT_NAME` | from the MCP client | Name used in the app's activity messages ("Cursor added Noise node"): Claude, Cursor, Copilot, Codex, Gemini... from the client's `clientInfo`, else `Agent`. |
 | `PATCHTOY_ALLOWED_ORIGINS` | – | Extra comma-separated page origins allowed to connect to the bridge (exact origins, e.g. `https://patchtoy.example`). By default only the `PATCHTOY_URL` origin and the PatchToy dev servers running from this repo are accepted; see [Security](#security). |
 | `PATCHTOY_SAVE_DIRS` | – | Extra comma-separated folders `save_path` may write to (default: the repo, the temp folder). |
 | `PATCHTOY_MCP_DEBUG` | unset | `1` forwards headless page console errors to stderr. |
@@ -66,8 +91,8 @@ Disable the bridge in a dev tab with `?bridge=off` or `localStorage.patchtoyBrid
 
 - **Dev server from this repo (the usual case): nothing to do.** Start the MCP server (Claude Code via `.mcp.json`, `npm run mcp`, or `node mcp/cli.mjs --live ...`), keep or open `http://localhost:<dev port>/`. Within a few seconds the tab shows the MCP pill. The server writes its token to `node_modules/.cache/patchtoy-mcp/bridge-<port>.json` (mode 0600, removed on exit), and `vite.config.js` gives it only to same-origin pages on a loopback host. Each running dev server also registers its origins there, so the bridge accepts tabs from it whatever `PATCHTOY_URL` says.
 - **Anything else (another checkout, a fixed port, a build):** call `get_status` and open its `pair_url` (`<PATCHTOY_URL>?bridge=<port>&bridgeToken=<token>`). The page keeps the token in `sessionStorage` for reloads and removes it from the address bar. The page's origin must be allowed (`PATCHTOY_URL` or `PATCHTOY_ALLOWED_ORIGINS`).
-- **Production build:** first run `localStorage.patchtoyBridge = 'on'` in that tab's devtools console, then open the `pair_url`. Without the opt-in a production page ignores `?bridge`.
-- The token changes every time the MCP server starts. Dev tabs fetch the new one on their own; a tab paired with a `pair_url` needs the new URL (it stops retrying when the server refuses its token).
+- **Production build (patchtoy.com):** call `open_in_browser` (or open `pair_url`). The page asks *Let an AI agent use PatchToy?* before it connects; **Allow** sets `localStorage.patchtoyBridge = 'on'`, and once the server proved it holds the token the pairing (`{port, token}`) is kept in `localStorage.patchtoy_bridge_pairing`, so later tabs reconnect by themselves. **Not now** strips the token and loads nothing. A link alone never connects a production page. The site's CSP allows `connect-src ws://127.0.0.1:*` for this. Chrome asks for the Local Network Access permission the first time (the auto-launched headless Chrome runs with `--disable-features=LocalNetworkAccessChecks` instead).
+- From a checkout, the token changes every time the MCP server starts. Dev tabs fetch the new one on their own; a tab paired with a `pair_url` needs the new URL (it stops retrying when the server refuses its token). Installed from npm, the token is kept in `~/PatchToy/.bridge-token` (0600), so paired tabs survive restarts.
 - Headless-only sessions (`PATCHTOY_CLIENT_MODE=headless`, the CLI without `--live`, the tests) do not accept live tabs at all; `select_client {"mode":"auto"}` turns pairing on.
 
 ## Security
@@ -105,6 +130,7 @@ The file on disk is the source of truth. Every mutating tool loads the project i
 |---|---|
 | `get_status` | Bridge port, connected tabs (live/headless) and which one is targeted, active project, app URL. |
 | `select_client` | Target `auto` / `live` / `headless`, or a specific `client_id`. |
+| `open_in_browser` | `{open?, wait_s?}`: opens the pairing URL in the user's default browser and waits for the tab (the user allows it once). `open: false` only returns `pair_url`. |
 | `list_projects` | Projects in `projects/` with node counts; marks the active one. |
 | `create_project` | `{name, description?, template?: "empty"\|"basic"}`: creates the file, makes it active and opens it. `basic` = UV + Time → Vec3 → Preview. |
 | `open_project` | `{name}`: makes a project active and loads it in the app. |
@@ -398,3 +424,11 @@ The I/O nodes (category `io`) talk to other apps and hardware through a separate
 | `io_bridge` | `{action?: 'status' \| 'configure' \| 'unpair' \| 'list_serial', token?, port?, opt_in?, allow?: ["host:port"], serial?: ["/dev/..."], lan?, wait_ms?}`. Status of the app's I/O client (link state, opt-in, allowlist, requested destinations, OSC In ports, serial ports, counters, last in / out message, MIDI outputs) and of every I/O node. `configure` / `unpair` only work on headless clients: in the user's own tab, pairing, permission and the allowlist are the user's decisions (Output › I/O). |
 
 `get_project` adds `io {state ok | wait | error | off, status, messages}` to each I/O node and an `io` summary. `node mcp/test-e2e.mjs` round-trips values and events through a real bridge (OSC Out → UDP → OSC In) and a mock serial port (echo).
+
+## Publishing a release (maintainers)
+
+The site has to be deployed first: the installed server relies on patchtoy.com's CSP (`connect-src ws://127.0.0.1:*`) and pairing dialog.
+
+1. Bump `version` in `mcp/package.json`, in `mcp/server.json` (both `version` fields) and in `server.mjs`'s `McpServer` info.
+2. `cd mcp && npm publish --access public` (needs `npm login`). `npm pack --dry-run` lists the files that ship.
+3. MCP Registry: `mcp-publisher login github` (as pyroxenite), then `mcp-publisher publish` from `mcp/`. The registry checks that `mcpName` in the published npm package matches `name` in `server.json` (`io.github.pyroxenite/patchtoy`).

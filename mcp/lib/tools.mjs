@@ -120,6 +120,24 @@ export function createTools(session) {
             },
         },
 
+        {
+            name: 'open_in_browser',
+            title: 'Show PatchToy in the user\'s browser',
+            description: "Open PatchToy in the user's own browser, paired with this server, so they can watch and edit live while you work (tools then target that tab). PatchToy asks the user to allow the connection the first time; after that their tabs reconnect by themselves. Waits up to wait_s seconds for the tab. Use it when the user wants to see the result in their browser. open: false only returns pair_url, for the user to open (it holds a secret: give it to the user only).",
+            inputSchema: {
+                open: z.boolean().optional().describe('Open the default browser (default true)'),
+                wait_s: z.number().min(0).max(120).optional().describe('Seconds to wait for the tab to connect (default 45)'),
+            },
+            handler: async ({ open = true, wait_s = 45 }) => {
+                const res = await s.openInBrowser({ open, waitMs: wait_s * 1000 });
+                if (res.connected) {
+                    s.selectedClientId = null;
+                    if (s.clientMode === 'headless') s.clientMode = 'auto';
+                }
+                return { data: res };
+            },
+        },
+
         // ------------------------------------------------------------------ projects
         {
             name: 'list_projects',
@@ -797,10 +815,11 @@ export function createTools(session) {
 export const SERVER_INSTRUCTIONS = `PatchToy is a node-based GLSL shader editor. These tools drive the real app running in a browser (the user's own tab in live mode, or an auto-launched headless Chrome), so node behaviour, compilation and rendering are exactly what the user sees.
 
 Typical workflow:
-1. list_projects / create_project {name} or open_project {name} - projects live in projects/<slug>.patchtoy.json and are auto-saved after every edit.
+1. list_projects / create_project {name} or open_project {name} - projects live in projects/<slug>.patchtoy.json (get_status projects_dir) and are auto-saved after every edit.
 2. list_node_types (optionally with search/category) to learn the available nodes and their ports.
 3. build_graph to create many nodes + connections in one call (preferred), or add_node / connect / set_node_data for small edits. create_custom_node turns any GLSL function into a node.
 4. compile to check for errors, render_preview to look at the result (PNG), screenshot_editor to see the editor itself.
+If the user wants to watch in their own browser, call open_in_browser (it pairs a PatchToy tab with this server); otherwise everything runs in a background browser and render_preview shows you the result.
 Every graph needs a Preview node: it renders its vec4 'color' input (float/vec2/vec3 auto-convert).
 Parameters: Param nodes (kind float/int/bool/vecN/color/enum/trigger/image) appear with pretty labels in the app's Parameters panel; list_params / set_param read and tweak them without recompiling. JS nodes run JavaScript every frame and expose the returned values (numbers, vectors, canvases, data textures) as outputs.
 Scenes: a SceneSwitcher shows one of its scene inputs and transitions between two (only the shown scenes are evaluated); list_scenes / set_scene drive it, ScenePresence inside a scene gives that scene's presence for entrance / exit choreography (wire it into effect amount inputs).

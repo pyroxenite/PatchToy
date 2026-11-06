@@ -127,7 +127,7 @@ export class DemoGallery {
 
     /**
      * First visit = nothing autosaved yet. Check before the app's first autosave.
-     * Automated browsers (MCP headless page, Playwright) skip the welcome gallery
+     * Automated browsers (MCP headless page, Playwright) and MCP pairing links skip the welcome gallery
      * unless the URL asks for it with ?welcome.
      */
     static shouldWelcome() {
@@ -135,7 +135,8 @@ export class DemoGallery {
             if (localStorage.getItem('patchtoy_graph') !== null) return false;
             const params = new URLSearchParams(window.location.search);
             if (params.has('welcome')) return true;
-            if (params.get('headless') === '1' || navigator.webdriver) return false;
+            // A pairing link from an AI agent (open_in_browser): the agent is about to open a project
+            if (params.get('headless') === '1' || params.has('bridgeToken') || navigator.webdriver) return false;
             return DEMOS.length > 0;
         } catch (e) {
             return false;
