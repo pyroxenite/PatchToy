@@ -129,7 +129,7 @@ export function libNode(spec) {
     const defInputs = inputs.map(i => {
         const out = { name: i.name, type: i.type === 'T' ? 'any' : i.type, default: i.default };
         if (i.type === 'T') out.generic = true;
-        for (const k of ['description', 'functionOf', 'defaultNode', 'cast', 'scalar', 'min', 'max', 'rate', 'cpuInput', 'options']) {
+        for (const k of ['description', 'functionOf', 'defaultNode', 'defaultNodeData', 'cast', 'scalar', 'min', 'max', 'rate', 'cpuInput', 'options']) {
             if (i[k] !== undefined) out[k] = i[k];
         }
         return out;

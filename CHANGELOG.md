@@ -131,6 +131,10 @@ user pages, a public gallery and forks. Projects saved with 1.x open unchanged.
   (0 = exact bypass, 1 = full effect), so effects can be faded and automated.
 - New nodes: Comment (sticky notes), Keyboard, XY Pad, MIDI Note, Param, JS, Scene
   Switcher, debug / probe nodes, control-rate nodes.
+- **Trapezoid UV**: perspective / keystone warp. Its corners come from a new **Trapezoid**
+  param kind, edited with a corner editor in the Parameters panel and on the node: drag
+  the corners (Shift for a symmetric trapezoid), drag inside to move, double-click to reset.
+  Pull a cable from the corners input to empty canvas to create the param.
 
 ### Patching
 - **Node groups** (subgraphs): group, collapse, enter / exit with a zoom transition (also

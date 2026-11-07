@@ -13,6 +13,9 @@ const C = 'uv';
 const UV = { name: 'uv', type: 'vec2', default: 'pt_uv()', description: 'Coordinates (default: aspect-correct UV, 0.5 = center)' };
 const CENTER = { name: 'center', type: 'vec2', default: 'vec2(0.5)' };
 
+/** Unit square (no warp) as the mat4 a Trapezoid param outputs: columns (bl, br), (tr, tl), 0, 0. */
+const TRAPEZOID_NONE = 'mat4(0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)';
+
 export const UVNodes = {
     'CenteredUV': libNode({
         category: C,
@@ -83,6 +86,33 @@ export const UVNodes = {
         full: I => ({ out: { uv: `${I.uv} - ${I.offset}` } }),
         general: (I, ctx, a) => ({ out: { uv: `${I.uv} - ${I.offset} * ${a}` } }),
         bypass: I => ({ uv: I.uv })
+    }),
+
+    'TrapezoidUV': effectNode({
+        category: C,
+        description: 'Perspective / keystone warp: the unit square (0..1 in uv) is mapped onto the quad given by corners, a Trapezoid param (Param node, kind trapezoid) ' +
+            'edited with a corner editor in the Parameters panel and on the node. Drag a cable from corners to empty canvas to create one. ' +
+            'uv = the source coordinates to sample with, mask = 1 inside the quad. amount moves the corners from the square (0) to the quad (1).',
+        inputs: [UV, {
+            name: 'corners', type: 'mat4', default: TRAPEZOID_NONE, defaultType: 'mat4',
+            defaultNode: 'Param', defaultNodeData: { kind: 'trapezoid', label: 'Trapezoid' },
+            description: 'Quad corners from a Trapezoid param (unconnected: no warp)'
+        }],
+        outputs: [
+            { name: 'uv', type: 'vec2' },
+            { name: 'mask', type: 'float' }
+        ],
+        general: (I, { v }, a) => ({
+            code: [
+                `mat4 ${v}_m = ${I.corners};`,
+                `vec4 ${v}_c0 = mix(vec4(0.0, 0.0, 1.0, 0.0), ${v}_m[0], ${a});`,
+                `vec4 ${v}_c1 = mix(vec4(1.0, 1.0, 0.0, 1.0), ${v}_m[1], ${a});`,
+                `vec3 ${v}_t = pt_quadInverse(${I.uv}, ${v}_c0.xy, ${v}_c0.zw, ${v}_c1.xy, ${v}_c1.zw);`
+            ].join('\n'),
+            out: { uv: `${v}_t.xy`, mask: `${v}_t.z` }
+        }),
+        bypass: I => ({ uv: I.uv, mask: '1.0' }),
+        guard: true
     }),
 
     'TileUV': effectNode({

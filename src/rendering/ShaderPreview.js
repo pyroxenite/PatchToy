@@ -482,6 +482,9 @@ export class ShaderPreview {
                         case 'vec4':
                             if (v) gl.uniform4f(location, v[0], v[1], v[2], v[3]);
                             break;
+                        case 'mat4':
+                            if (v && v.length === 16) gl.uniformMatrix4fv(location, false, v);
+                            break;
                         case 'sampler2D':
                             // Node-owned textures (image Param, JS outputs, audio textures) are
                             // re-resolved per draw: audio textures update on their first bind of a

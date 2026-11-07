@@ -4,7 +4,7 @@
  *
  * A Param node stores everything in node.data, so it is saved with the project:
  *   label        pretty name shown in the panel and on the node (any text)
- *   kind         float | int | bool | vec2 | vec3 | vec4 | color | enum | trigger | image
+ *   kind         float | int | bool | vec2 | vec3 | vec4 | color | enum | trigger | image | text | trapezoid
  *   value        current value (number, boolean, array, option index, press count or image src)
  *   default      value restored by "reset" (double-click a slider)
  *   min/max/step numeric range (float, int, vecN); scale 'linear' | 'log' (float, int)
@@ -18,7 +18,10 @@
  * recompiles, changing kind (or color alpha) changes the GLSL and recompiles.
  */
 
-export const PARAM_KINDS = ['float', 'int', 'bool', 'vec2', 'vec3', 'vec4', 'color', 'enum', 'trigger', 'image', 'text'];
+export const PARAM_KINDS = ['float', 'int', 'bool', 'vec2', 'vec3', 'vec4', 'color', 'enum', 'trigger', 'image', 'text', 'trapezoid'];
+
+/** Trapezoid corners: bottom-left, bottom-right, top-right, top-left (uv units, unit square = no warp). */
+export const TRAPEZOID_IDENTITY = [0, 0, 1, 0, 1, 1, 0, 1];
 
 const NUM_RANGE = { min: 0, max: 1, step: 0.01, scale: 'linear' };
 
@@ -39,6 +42,9 @@ export const KIND_INFO = {
     image: { label: 'Image', uniform: 'sampler2D', value: '', outputs: [{ name: 'tex', type: 'sampler2D' }] },
     // A string: control-rate only (no uniform). Feed Text Texture, JS inputs, Text Pick...
     text: { label: 'Text', uniform: null, value: 'HELLO', outputs: [{ name: 'text', type: 'string' }] },
+    // Four corners for Trapezoid UV, edited with a corner editor. The uniform is a mat4:
+    // column 0 = (bl, br), column 1 = (tr, tl), the rest zero.
+    trapezoid: { label: 'Trapezoid', uniform: 'mat4', value: TRAPEZOID_IDENTITY, outputs: [{ name: 'corners', type: 'mat4' }] },
 };
 
 export const VEC_SIZE = { vec2: 2, vec3: 3, vec4: 4 };
@@ -46,7 +52,7 @@ export const VEC_SIZE = { vec2: 2, vec3: 3, vec4: 4 };
 export function normalizeKind(kind) {
     const k = String(kind || '').toLowerCase().trim();
     if (PARAM_KINDS.includes(k)) return k;
-    const alias = { number: 'float', integer: 'int', boolean: 'bool', toggle: 'bool', checkbox: 'bool', select: 'enum', button: 'trigger', bang: 'trigger', texture: 'image', sampler2d: 'image', xy: 'vec2', rgb: 'color', rgba: 'color', string: 'text', label: 'text', word: 'text' };
+    const alias = { number: 'float', integer: 'int', boolean: 'bool', toggle: 'bool', checkbox: 'bool', select: 'enum', button: 'trigger', bang: 'trigger', texture: 'image', sampler2d: 'image', xy: 'vec2', rgb: 'color', rgba: 'color', string: 'text', label: 'text', word: 'text', quad: 'trapezoid', keystone: 'trapezoid', corners: 'trapezoid', perspective: 'trapezoid' };
     return alias[k] || null;
 }
 
@@ -180,6 +186,16 @@ export function coerceParamValue(data, raw) {
             return raw == null ? '' : String(raw);
         case 'text':
             return raw == null ? '' : (Array.isArray(raw) ? raw.join(' ') : String(raw));
+        case 'trapezoid': {
+            let arr = raw;
+            if (raw && !Array.isArray(raw) && typeof raw === 'object') {
+                arr = ['bl', 'br', 'tr', 'tl'].flatMap(k => (Array.isArray(raw[k]) ? raw[k].slice(0, 2) : [NaN, NaN]));
+            }
+            if (!Array.isArray(arr) || arr.length < 8 || !arr.slice(0, 8).every(x => Number.isFinite(num(x, NaN)))) {
+                throw new Error(`a trapezoid param needs 8 numbers [blx, bly, brx, bry, trx, try, tlx, tly] or {bl, br, tr, tl} (got ${JSON.stringify(raw)})`);
+            }
+            return arr.slice(0, 8).map(x => num(x, 0));
+        }
     }
     return raw;
 }
@@ -227,6 +243,10 @@ export function paramUniformValue(data, runtime = {}) {
         case 'trigger': return [runtime.pulse ? 1 : 0, num(v, 0), num(runtime.pressTime, -1e4)];
         case 'image': return 0;
         case 'text': return 0; // control-only (no uniform)
+        case 'trapezoid': {
+            const c = Array.isArray(v) && v.length >= 8 ? v.slice(0, 8).map(x => num(x, 0)) : [...TRAPEZOID_IDENTITY];
+            return [...c, 0, 0, 0, 0, 0, 0, 0, 0];
+        }
     }
     return 0;
 }
@@ -255,6 +275,10 @@ export function formatParamValue(data) {
         }
         case 'trigger': return `× ${num(v, 0)}`;
         case 'text': return JSON.stringify(String(v ?? ''));
+        case 'trapezoid': {
+            const c = Array.isArray(v) ? v : TRAPEZOID_IDENTITY;
+            return c.every((x, i) => Math.abs(num(x, 0) - TRAPEZOID_IDENTITY[i]) < 1e-6) ? 'no warp' : 'warped';
+        }
         case 'image': return v ? (data.imageName || (String(v).startsWith('data:') ? 'image' : String(v).split('/').pop())) : 'no image';
     }
     return String(v);

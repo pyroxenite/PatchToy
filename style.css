@@ -3946,6 +3946,23 @@ button.pt-crumb:hover .pt-i {
 }
 .pp-pad:hover, .pp-pad.is-dragging { border-color: var(--border-strong); }
 .pp-pad:focus-visible { border-color: var(--accent); }
+.pp-quad {
+    width: 100%;
+    max-width: 220px;
+    aspect-ratio: 1;
+    margin: 0 auto;
+    border-radius: var(--r-sm);
+    background: var(--well);
+    border: 1px solid var(--border);
+    overflow: hidden;
+}
+.pp-quad:hover, .pp-quad.is-dragging { border-color: var(--border-strong); }
+.pp-quad-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
 .pp-pad-x, .pp-pad-y {
     position: absolute;
     background: rgba(245, 200, 75, 0.28);

@@ -1489,7 +1489,8 @@ export class NodeGraph {
                                 this.connectingFrom.inputIndex,
                                 inputDef.defaultNode,
                                 pos.x,
-                                pos.y
+                                pos.y,
+                                inputDef.defaultNodeData
                             );
                             if (this.onGraphChanged) this.onGraphChanged();
                         } else if (this.canCreateConstantFor(inputDef.type)) {
@@ -2153,7 +2154,7 @@ export class NodeGraph {
     }
 
     // Create a specific node type (from defaultNode attribute) and connect it to the input
-    createDefaultNodeForInput(targetNode, inputIndex, nodeType, dropX, dropY) {
+    createDefaultNodeForInput(targetNode, inputIndex, nodeType, dropX, dropY, nodeData = null) {
         // Position the node to the left of where we dropped
         const nodeX = dropX - 100;
         const nodeY = dropY - 40;
@@ -2163,6 +2164,12 @@ export class NodeGraph {
         if (!newNode) {
             console.warn(`Failed to create default node of type: ${nodeType}`);
             return;
+        }
+        // e.g. a Param of a given kind ({ kind: 'trapezoid', label }) for Trapezoid UV's corners
+        if (nodeData) {
+            const { kind, ...rest } = nodeData;
+            if (kind && typeof newNode.setKind === 'function') newNode.setKind(kind, rest);
+            else Object.assign(newNode.data, rest);
         }
 
         // Connect it to the target input (assuming output at index 0)

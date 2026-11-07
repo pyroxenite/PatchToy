@@ -437,6 +437,7 @@ export function bindProgramUniforms(gl, locs, list, registry, guard, width, heig
             case 'vec2': if (v) gl.uniform2f(loc, v[0], v[1]); break;
             case 'vec3': if (v) gl.uniform3f(loc, v[0], v[1], v[2]); break;
             case 'vec4': if (v) gl.uniform4f(loc, v[0], v[1], v[2], v[3]); break;
+            case 'mat4': if (v && v.length === 16) gl.uniformMatrix4fv(loc, false, v); break;
             case 'mat4': if (v) gl.uniformMatrix4fv(loc, false, v); break;
             case 'sampler2D': {
                 if (u.feedbackNode) u.texture = u.feedbackNode.getReadTexture();

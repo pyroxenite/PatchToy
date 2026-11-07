@@ -10,10 +10,11 @@ import {
     paramRange, valueToUnit, unitToValue, snap, formatParamValue, paramLabel, kindDefault, KIND_INFO, rgbToHex, adoptKindRange
 } from '../core/paramKinds.js';
 import { TypeSystem } from '../core/NodeDefinitions.js';
+import { drawQuadEditor, quadDrag, quadCursor, quadCornerAt, quadCorners } from '../ui/quadEditor.js';
 
 const ROW_H = LAYOUT.portSpacing;
-const CONTROL_H = { float: 16, int: 16, bool: 16, enum: 16, trigger: 18, color: 22, vec2: 58, image: 58, vec3: 0, vec4: 0, text: 18 };
-const KIND_TAG = { float: 'float', int: 'int', bool: 'bool', vec2: 'vec2', vec3: 'vec3', vec4: 'vec4', color: 'rgb', enum: 'enum', trigger: 'trigger', image: 'image', text: 'text' };
+const CONTROL_H = { float: 16, int: 16, bool: 16, enum: 16, trigger: 18, color: 22, vec2: 58, image: 58, vec3: 0, vec4: 0, text: 18, trapezoid: 150 };
+const KIND_TAG = { float: 'float', int: 'int', bool: 'bool', vec2: 'vec2', vec3: 'vec3', vec4: 'vec4', color: 'rgb', enum: 'enum', trigger: 'trigger', image: 'image', text: 'text', trapezoid: 'quad' };
 const MAX_IMAGE_PX = 1024;
 
 /** Notify the Parameters panel (and anyone else) that a param changed. */
@@ -463,6 +464,14 @@ export class ParamNode extends Node {
                 ctx.fillRect(Math.round(px) - 3, Math.round(py) - 3, 6, 6);
                 break;
             }
+            case 'trapezoid': {
+                drawInset(ctx, r.x, r.y, r.w, r.h, { border: hovered || this._quadDrag ? CANVAS.insetHover : undefined });
+                const q = this.quadRect();
+                const c = quadCorners(this.data.value);
+                const active = this._quadDrag ? this._quadDrag.corner : (hovered ? quadCornerAt(q, c, options.mouseX, options.mouseY) : -1);
+                drawQuadEditor(ctx, q, c, { color: CANVAS.uniform, active });
+                break;
+            }
             case 'text': {
                 drawInset(ctx, r.x, r.y, r.w, r.h, { border: hovered ? CANVAS.insetHover : undefined });
                 drawLabel(ctx, fitText(ctx, FONTS.value, String(this.data.value ?? '') || 'click to edit', r.w - 10), r.x + 5, r.y + r.h / 2,
@@ -489,9 +498,17 @@ export class ParamNode extends Node {
     // Interaction
     // ------------------------------------------------------------------
 
+    /** Trapezoid: the square editor area centered in the control rect. */
+    quadRect() {
+        const r = this.getControlRect();
+        const s = Math.min(r.w, r.h);
+        return { x: r.x + (r.w - s) / 2, y: r.y + (r.h - s) / 2, w: s, h: s };
+    }
+
     getControlCursor(x, y) {
         const r = this.getControlRect();
         if (r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+            if (this.kind === 'trapezoid') return quadCursor(this.quadRect(), this.data.value, x, y, !!this._quadDrag);
             return this.kind === 'vec2' ? 'crosshair' : (this.kind === 'float' || this.kind === 'int') ? 'ew-resize' : 'pointer';
         }
         return super.getControlCursor(x, y);
@@ -548,6 +565,24 @@ export class ParamNode extends Node {
             };
             set(x, y, event, false);
             this._dragWith(event, set);
+            return done;
+        }
+        if (kind === 'trapezoid') {
+            // Double-click resets; drag a corner (Shift: symmetric) or the whole quad
+            const now = performance.now();
+            if (now - (this._lastClick || 0) < 300) {
+                this._lastClick = 0;
+                this.resetValue();
+                return done;
+            }
+            this._lastClick = now;
+            const drag = quadDrag(this.quadRect(), this.data.value, x, y);
+            if (!drag) return done;
+            this._quadDrag = drag;
+            this._dragWith(event, (wx, wy, e, commit) => {
+                this.setValue(drag.at(wx, wy, e.shiftKey), { commit });
+                if (commit) this._quadDrag = null;
+            });
             return done;
         }
         if (kind === 'bool') {

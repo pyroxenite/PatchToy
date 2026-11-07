@@ -44,6 +44,28 @@ export const GLSL_LIB = {
     return mat2(c, s, -s, c);
 }`,
 
+    /**
+     * Inverse perspective map of the quad a (bottom-left), b (bottom-right), c (top-right),
+     * d (top-left): the unit-square coordinates of p (xy) and 1 inside the quad, 0 outside (z).
+     */
+    pt_quadInverse: `vec3 pt_quadInverse(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d) {
+    vec2 s = a - b + c - d;
+    vec2 d1 = b - c;
+    vec2 d2 = d - c;
+    float den = d1.x * d2.y - d2.x * d1.y;
+    if (abs(den) < 1e-9) return vec3(p, 0.0);
+    float g = (s.x * d2.y - d2.x * s.y) / den;
+    float h = (d1.x * s.y - s.x * d1.y) / den;
+    mat3 m = mat3(b.x - a.x + g * b.x, b.y - a.y + g * b.y, g,
+                  d.x - a.x + h * d.x, d.y - a.y + h * d.y, h,
+                  a.x, a.y, 1.0);
+    if (abs(determinant(m)) < 1e-12) return vec3(p, 0.0);
+    vec3 q = inverse(m) * vec3(p, 1.0);
+    vec2 uv = q.xy / q.z;
+    float inside = step(0.0, q.z) * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+    return vec3(uv, inside);
+}`,
+
     /** Rodrigues rotation of p around axis by angle (radians). */
     pt_rotateAxis: `vec3 pt_rotateAxis(vec3 p, vec3 axis, float angle) {
     vec3 k = length(axis) > 1e-6 ? normalize(axis) : vec3(0.0, 1.0, 0.0);

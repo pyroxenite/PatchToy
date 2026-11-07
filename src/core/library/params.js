@@ -13,7 +13,7 @@ export const ParamNodes = {
     'Param': {
         category: 'constant',
         displayTitle: 'Param',
-        description: 'A UI parameter shown in the Parameters panel (top bar, P), independent of zoom and of the group being viewed. data.label is its pretty name; data.kind picks the type: float | int | bool | vec2 | vec3 | vec4 | color | enum | trigger | image | text (a string, control-rate only: Text Texture, Text Pick, JS inputs). Values are live uniforms (tweaking never recompiles); the outputs follow the kind.',
+        description: 'A UI parameter shown in the Parameters panel (top bar, P), independent of zoom and of the group being viewed. data.label is its pretty name; data.kind picks the type: float | int | bool | vec2 | vec3 | vec4 | color | enum | trigger | image | text (a string, control-rate only: Text Texture, Text Pick, JS inputs) | trapezoid (4 corners [blx, bly, brx, bry, trx, try, tlx, tly] for Trapezoid UV, edited with a corner editor; outputs corners as a mat4). Values are live uniforms (tweaking never recompiles); the outputs follow the kind.',
         inputs: [],
         outputs: [{ name: 'value', type: 'float' }],
         data: {

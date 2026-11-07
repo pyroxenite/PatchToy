@@ -6,13 +6,15 @@ import {
     sortedParams, paramLabel, paramRange, valueToUnit, unitToValue, snap, formatParamValue,
     normalizeKind, PARAM_KINDS, KIND_INFO, rgbToHex, hexToRgba, VEC_SIZE
 } from '../core/paramKinds.js';
+import { drawQuadEditor, quadDrag, quadCursor, quadCornerAt, quadCorners } from './quadEditor.js';
+import { CANVAS, COLORS } from './theme.js';
 
 const OPEN_KEY = 'patchtoy_ui_params_open';
 const COLLAPSED_KEY = 'patchtoy_ui_params_collapsed';
 const DRAG_MIME = 'application/x-patchtoy-param';
 const KIND_LABEL = {
     float: 'Float', int: 'Int', bool: 'Toggle', vec2: 'Vec2 / XY pad', vec3: 'Vec3', vec4: 'Vec4',
-    color: 'Color', enum: 'Select', trigger: 'Button', image: 'Image', text: 'Text'
+    color: 'Color', enum: 'Select', trigger: 'Button', image: 'Image', text: 'Text', trapezoid: 'Trapezoid (corners)'
 };
 const COMP = ['x', 'y', 'z', 'w'];
 
@@ -427,6 +429,12 @@ export class ParamsPanel {
                 });
                 break;
             }
+            case 'trapezoid': {
+                const ed = this.quadEditor(node);
+                w.appendChild(ed.el);
+                updaters.push(ed.update);
+                break;
+            }
             case 'vec2':
             case 'vec3':
             case 'vec4': {
@@ -727,6 +735,73 @@ export class ParamsPanel {
             if (document.activeElement !== input && this.busy !== wrap) input.value = fmt(get());
         };
         return { el: wrap, update };
+    }
+
+    /** Trapezoid corner editor (src/ui/quadEditor.js) on a DOM canvas. */
+    quadEditor(node) {
+        const wrap = el('div', 'pp-quad', { 'data-tip': 'Drag corners · Shift: symmetric · drag inside to move · double-click to reset' });
+        const canvas = el('canvas', 'pp-quad-canvas');
+        wrap.appendChild(canvas);
+        const d = node.data;
+        let drag = null;
+        let hover = -1;
+        const rect = () => ({ x: 0, y: 0, w: canvas.clientWidth, h: canvas.clientHeight });
+        const local = (e) => {
+            const b = canvas.getBoundingClientRect();
+            return [e.clientX - b.left, e.clientY - b.top];
+        };
+        const draw = () => {
+            const cw = canvas.clientWidth, ch = canvas.clientHeight;
+            if (!cw || !ch) return;
+            const dpr = window.devicePixelRatio || 1;
+            if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+                canvas.width = Math.round(cw * dpr);
+                canvas.height = Math.round(ch * dpr);
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, cw, ch);
+            drawQuadEditor(ctx, rect(), quadCorners(d.value), { color: CANVAS.uniform, active: drag ? drag.corner : hover, handleColor: COLORS.text });
+        };
+        canvas.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            const [x, y] = local(e);
+            drag = quadDrag(rect(), d.value, x, y);
+            if (!drag) return;
+            e.preventDefault();
+            canvas.setPointerCapture(e.pointerId);
+            this.busy = wrap;
+            wrap.classList.add('is-dragging');
+            const move = (ev) => {
+                const [mx, my] = local(ev);
+                this.set(node, drag.at(mx, my, ev.shiftKey), false);
+                draw();
+            };
+            const up = (ev) => {
+                canvas.removeEventListener('pointermove', move);
+                canvas.removeEventListener('pointerup', up);
+                const [mx, my] = local(ev);
+                this.set(node, drag.at(mx, my, ev.shiftKey), true);
+                drag = null;
+                wrap.classList.remove('is-dragging');
+                this.busy = null;
+                draw();
+            };
+            canvas.addEventListener('pointermove', move);
+            canvas.addEventListener('pointerup', up);
+        });
+        canvas.addEventListener('pointermove', (e) => {
+            if (drag) return;
+            const [x, y] = local(e);
+            const h = quadCornerAt(rect(), quadCorners(d.value), x, y);
+            canvas.style.cursor = quadCursor(rect(), d.value, x, y);
+            if (h !== hover) { hover = h; draw(); }
+        });
+        canvas.addEventListener('pointerleave', () => { if (hover !== -1) { hover = -1; draw(); } });
+        canvas.addEventListener('dblclick', () => node.resetValue());
+        // Size is only known once the row is in the DOM (and changes with the panel width)
+        if (typeof ResizeObserver !== 'undefined') new ResizeObserver(draw).observe(canvas);
+        return { el: wrap, update: draw };
     }
 
     xyPad(node) {
