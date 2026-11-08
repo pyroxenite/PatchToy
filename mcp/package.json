@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "mcpName": "io.github.pyroxenite/patchtoy",
   "description": "MCP server for PatchToy (patchtoy.com): lets any AI agent create, edit, compile and render node-based GLSL shaders",
+  "license": "MIT",
   "keywords": [
     "mcp",
     "model-context-protocol",
@@ -27,7 +28,8 @@
     "lib/",
     "!lib/io-bridge.mjs",
     "!lib/osc.mjs",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=18"
