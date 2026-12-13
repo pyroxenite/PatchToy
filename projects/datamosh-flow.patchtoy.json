@@ -1,0 +1,861 @@
+{
+  "name": "Datamosh Flow",
+  "description": "Compression-artifact trails on a live video stream: macroblock motion vectors (Lucas-Kanade per block) drag stale pixels from a never-refreshed reference, plus the true residual, so colours from the wrong frame get remapped by the flow.",
+  "version": "1.0",
+  "timestamp": "2026-11-10T00:06:46.807Z",
+  "graph": {
+    "nodes": [
+      {
+        "id": 0,
+        "type": "UV",
+        "x": 80,
+        "y": 173,
+        "data": {
+          "mode": "stretch"
+        }
+      },
+      {
+        "id": 1,
+        "type": "Camera",
+        "x": 80,
+        "y": 80,
+        "data": {}
+      },
+      {
+        "id": 2,
+        "type": "Param",
+        "x": 80,
+        "y": 273,
+        "data": {
+          "label": "Test pattern",
+          "kind": "bool",
+          "value": false,
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Source",
+          "order": 0,
+          "description": "Use the built-in moving test pattern instead of the live video source (camera / screen / video URL from the toolbar)"
+        }
+      },
+      {
+        "id": 3,
+        "type": "MoshHistory",
+        "x": 338,
+        "y": 212,
+        "data": {}
+      },
+      {
+        "id": 4,
+        "type": "Feedback",
+        "x": 80,
+        "y": 409,
+        "data": {
+          "width": 1280,
+          "height": 1440,
+          "format": "rgba8",
+          "filter": "linear",
+          "keepRunning": false
+        }
+      },
+      {
+        "id": 5,
+        "type": "Param",
+        "x": 370,
+        "y": 80,
+        "data": {
+          "label": "Block size",
+          "kind": "int",
+          "value": 16,
+          "default": 16,
+          "min": 8,
+          "max": 64,
+          "step": 8,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 0,
+          "description": "Macroblock size in pixels (of a 1280-wide frame)"
+        }
+      },
+      {
+        "id": 6,
+        "type": "Param",
+        "x": 80,
+        "y": 80,
+        "data": {
+          "label": "Vector inertia",
+          "kind": "float",
+          "value": 0.6,
+          "default": 0.6,
+          "min": 0,
+          "max": 0.98,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 1,
+          "description": "How long motion vectors persist (repeated P-frame look); high = blooming smears"
+        }
+      },
+      {
+        "id": 7,
+        "type": "Param",
+        "x": 80,
+        "y": 194,
+        "data": {
+          "label": "Max vector (blocks)",
+          "kind": "float",
+          "value": 3,
+          "default": 3,
+          "min": 0.5,
+          "max": 8,
+          "step": 0.1,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 2,
+          "description": ""
+        }
+      },
+      {
+        "id": 8,
+        "type": "MacroblockFlow",
+        "x": 338,
+        "y": 139,
+        "data": {}
+      },
+      {
+        "id": 9,
+        "type": "Feedback",
+        "x": 80,
+        "y": 308,
+        "data": {
+          "width": 160,
+          "height": 90,
+          "format": "rgba16f",
+          "filter": "nearest",
+          "keepRunning": false
+        }
+      },
+      {
+        "id": 10,
+        "type": "Param",
+        "x": 80,
+        "y": 80,
+        "data": {
+          "label": "Mosh amount",
+          "kind": "float",
+          "value": 1,
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 3,
+          "description": "0 = clean source, 1 = full datamosh"
+        }
+      },
+      {
+        "id": 11,
+        "type": "Param",
+        "x": 80,
+        "y": 194,
+        "data": {
+          "label": "Motion gain",
+          "kind": "float",
+          "value": 1,
+          "default": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 4,
+          "description": "Scales the vectors that drag the stale pixels"
+        }
+      },
+      {
+        "id": 12,
+        "type": "Param",
+        "x": 80,
+        "y": 308,
+        "data": {
+          "label": "Residual",
+          "kind": "float",
+          "value": 1,
+          "default": 1,
+          "min": 0,
+          "max": 1.5,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 5,
+          "description": "How much of the real frame difference is added onto the wrong reference (0 = pure smear, 1 = ghost edges of the live image)"
+        }
+      },
+      {
+        "id": 13,
+        "type": "Param",
+        "x": 80,
+        "y": 422,
+        "data": {
+          "label": "Residual quantization",
+          "kind": "float",
+          "value": 0.04,
+          "default": 0.04,
+          "min": 0,
+          "max": 0.25,
+          "step": 0.005,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 6,
+          "description": ""
+        }
+      },
+      {
+        "id": 14,
+        "type": "Param",
+        "x": 80,
+        "y": 536,
+        "data": {
+          "label": "Block refresh",
+          "kind": "float",
+          "value": 0.15,
+          "default": 0.15,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 7,
+          "description": "Random intra blocks per frame (healing speed)"
+        }
+      },
+      {
+        "id": 15,
+        "type": "Param",
+        "x": 80,
+        "y": 650,
+        "data": {
+          "label": "Intra threshold",
+          "kind": "float",
+          "value": 0.85,
+          "default": 0.85,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 8,
+          "description": "Blocks whose motion can't be predicted are re-encoded clean; 1 = never (moshes through cuts)"
+        }
+      },
+      {
+        "id": 16,
+        "type": "Param",
+        "x": 80,
+        "y": 764,
+        "data": {
+          "label": "Colour drift",
+          "kind": "float",
+          "value": 0.3,
+          "default": 0.3,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 9,
+          "description": "Chroma rotation of moving blocks: the wrong colours wander"
+        }
+      },
+      {
+        "id": 17,
+        "type": "Param",
+        "x": 80,
+        "y": 878,
+        "data": {
+          "label": "I-frame",
+          "kind": "trigger",
+          "value": 0,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Datamosh",
+          "order": 10,
+          "description": "Re-encode the whole frame clean (resets the mosh)"
+        }
+      },
+      {
+        "id": 18,
+        "type": "MoshStep",
+        "x": 338,
+        "y": 427,
+        "data": {}
+      },
+      {
+        "id": 19,
+        "type": "Feedback",
+        "x": 80,
+        "y": 1038,
+        "data": {
+          "width": 1280,
+          "height": 720,
+          "format": "rgba16f",
+          "filter": "linear",
+          "keepRunning": false
+        }
+      },
+      {
+        "id": 20,
+        "type": "Param",
+        "x": 80,
+        "y": 94,
+        "data": {
+          "label": "Blockiness",
+          "kind": "float",
+          "value": 0.35,
+          "default": 0.35,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Look",
+          "order": 0,
+          "description": ""
+        }
+      },
+      {
+        "id": 21,
+        "type": "Param",
+        "x": 80,
+        "y": 208,
+        "data": {
+          "label": "Show vectors",
+          "kind": "float",
+          "value": 0,
+          "default": 0,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Look",
+          "order": 1,
+          "description": ""
+        }
+      },
+      {
+        "id": 22,
+        "type": "MoshDisplay",
+        "x": 338,
+        "y": 106,
+        "data": {}
+      },
+      {
+        "id": 23,
+        "type": "Preview",
+        "x": 578,
+        "y": 80,
+        "data": {},
+        "width": 300,
+        "height": 219.5,
+        "isBackground": false
+      }
+    ],
+    "connections": [
+      {
+        "fromId": 0,
+        "fromOutput": 0,
+        "toId": 3,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 1,
+        "fromOutput": 1,
+        "toId": 3,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 4,
+        "fromOutput": 0,
+        "toId": 3,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 2,
+        "fromOutput": 0,
+        "toId": 3,
+        "toInput": 3,
+        "swizzle": null
+      },
+      {
+        "fromId": 3,
+        "fromOutput": 0,
+        "toId": 4,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 0,
+        "fromOutput": 0,
+        "toId": 8,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 4,
+        "fromOutput": 0,
+        "toId": 8,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 9,
+        "fromOutput": 0,
+        "toId": 8,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 5,
+        "fromOutput": 0,
+        "toId": 8,
+        "toInput": 3,
+        "swizzle": null
+      },
+      {
+        "fromId": 6,
+        "fromOutput": 0,
+        "toId": 8,
+        "toInput": 4,
+        "swizzle": null
+      },
+      {
+        "fromId": 7,
+        "fromOutput": 0,
+        "toId": 8,
+        "toInput": 5,
+        "swizzle": null
+      },
+      {
+        "fromId": 8,
+        "fromOutput": 0,
+        "toId": 9,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 0,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 19,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 4,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 9,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 3,
+        "swizzle": null
+      },
+      {
+        "fromId": 5,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 4,
+        "swizzle": null
+      },
+      {
+        "fromId": 11,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 5,
+        "swizzle": null
+      },
+      {
+        "fromId": 12,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 6,
+        "swizzle": null
+      },
+      {
+        "fromId": 13,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 7,
+        "swizzle": null
+      },
+      {
+        "fromId": 14,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 8,
+        "swizzle": null
+      },
+      {
+        "fromId": 15,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 9,
+        "swizzle": null
+      },
+      {
+        "fromId": 16,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 10,
+        "swizzle": null
+      },
+      {
+        "fromId": 17,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 11,
+        "swizzle": null
+      },
+      {
+        "fromId": 10,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 12,
+        "swizzle": null
+      },
+      {
+        "fromId": 18,
+        "fromOutput": 0,
+        "toId": 19,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 0,
+        "fromOutput": 0,
+        "toId": 22,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 19,
+        "fromOutput": 0,
+        "toId": 22,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 9,
+        "fromOutput": 0,
+        "toId": 22,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 5,
+        "fromOutput": 0,
+        "toId": 22,
+        "toInput": 3,
+        "swizzle": null
+      },
+      {
+        "fromId": 20,
+        "fromOutput": 0,
+        "toId": 22,
+        "toInput": 4,
+        "swizzle": null
+      },
+      {
+        "fromId": 21,
+        "fromOutput": 0,
+        "toId": 22,
+        "toInput": 5,
+        "swizzle": null
+      },
+      {
+        "fromId": 22,
+        "fromOutput": 0,
+        "toId": 23,
+        "toInput": 0,
+        "swizzle": null
+      }
+    ],
+    "nextNodeId": 24,
+    "panX": 5.708963911525032,
+    "panY": 295.0151338766007,
+    "zoom": 0.6286379511059371,
+    "groups": [
+      {
+        "id": "g1",
+        "name": "Source history",
+        "parentId": null,
+        "nodeIds": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "x": 370,
+        "y": 213
+      },
+      {
+        "id": "g2",
+        "name": "Motion vectors",
+        "parentId": null,
+        "nodeIds": [
+          8,
+          9,
+          6,
+          7
+        ],
+        "x": 772,
+        "y": 143
+      },
+      {
+        "id": "g3",
+        "name": "P-frame mosh",
+        "parentId": null,
+        "nodeIds": [
+          18,
+          19,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "x": 1176,
+        "y": 132
+      },
+      {
+        "id": "g4",
+        "name": "Display",
+        "parentId": null,
+        "nodeIds": [
+          22,
+          20,
+          21,
+          23
+        ],
+        "x": 1570,
+        "y": 132
+      }
+    ]
+  },
+  "customNodes": {
+    "MoshHistory": {
+      "category": "custom",
+      "inputs": [
+        {
+          "name": "uv",
+          "type": "vec2",
+          "paramName": "uv"
+        },
+        {
+          "name": "cam",
+          "type": "sampler2D",
+          "paramName": "cam"
+        },
+        {
+          "name": "hist",
+          "type": "sampler2D",
+          "paramName": "hist"
+        },
+        {
+          "name": "test",
+          "type": "float",
+          "paramName": "test"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "vec4"
+        }
+      ],
+      "customGLSL": "// @node moshHistory\n// @title Mosh History\n// @category custom\n// @description Two-frame source history for datamoshing. Put it in a double-height Feedback (e.g. 1280x1440, rgba8) and wire that Feedback's out back into hist. Top half = newest source frame (the live video texture, or a built-in test pattern when test > 0.5), bottom half = the frame before. Storing both in one buffer keeps the pair consistent whatever order the Feedback passes run in.\n\nfloat mh_hash(vec2 p) {\n    uvec2 q = uvec2(ivec2(floor(p)) + 32768) * uvec2(1597334673u, 3812015801u);\n    uint n = (q.x ^ q.y) * 1597334673u;\n    return float(n) / 4294967295.0;\n}\n\nvec3 mh_test(vec2 p, float t) {\n    float seg = floor(t / 4.0);                 // hard cut every 4 s: new palette and pan direction\n    float ph = mh_hash(vec2(seg, 7.0)) * 6.2832;\n    float dir = mod(seg, 2.0) * 2.0 - 1.0;\n    vec2 q = p * vec2(16.0 / 9.0, 1.0);\n    vec2 g = (q + dir * vec2(t * 0.07, sin(t * 0.4) * 0.05)) * 6.0;\n    float checker = mod(floor(g.x) + floor(g.y), 2.0);\n    vec3 bg = 0.5 + 0.5 * cos(ph + vec3(0.0, 2.1, 4.2) + g.x * 0.35 + g.y * 0.2);\n    bg *= 0.55 + 0.45 * checker;\n    bg += 0.12 * sin(g.x * 7.0) * sin(g.y * 5.0);\n    for (int i = 0; i < 4; i++) {\n        float fi = float(i);\n        vec2 c = vec2(0.8889, 0.5) + vec2(cos(t * (0.5 + 0.23 * fi) + fi * 1.7 + ph) * 0.55,\n                                          sin(t * (0.7 + 0.17 * fi) + fi * 2.3) * 0.32);\n        float r = 0.12 + 0.04 * fi;\n        vec2 d = q - c;\n        float m = smoothstep(r, r - 0.01, length(d));\n        float stripes = 0.5 + 0.5 * sin(atan(d.y, d.x) * 6.0 + t * 3.0 * (fi - 1.5) + length(d) * 40.0);\n        vec3 col = 0.5 + 0.5 * cos(ph * 1.3 + fi * 1.9 + vec3(0.0, 2.0, 4.0));\n        bg = mix(bg, col * (0.4 + 0.6 * stripes), m);\n    }\n    return clamp(bg, 0.0, 1.0);\n}\n\nvec4 moshHistory(vec2 uv, sampler2D cam, sampler2D hist, float test) {\n    if (uv.y < 0.5) return vec4(texture(hist, vec2(uv.x, uv.y + 0.5)).rgb, 1.0);\n    vec2 p = vec2(uv.x, uv.y * 2.0 - 1.0);\n    vec3 c = test > 0.5 ? mh_test(p, u_time) : texture(cam, p).rgb;\n    return vec4(c, 1.0);\n}"
+    },
+    "MacroblockFlow": {
+      "category": "custom",
+      "inputs": [
+        {
+          "name": "uv",
+          "type": "vec2",
+          "paramName": "uv"
+        },
+        {
+          "name": "hist",
+          "type": "sampler2D",
+          "paramName": "hist"
+        },
+        {
+          "name": "flowPrev",
+          "type": "sampler2D",
+          "paramName": "flowPrev"
+        },
+        {
+          "name": "blockPx",
+          "type": "float",
+          "paramName": "blockPx"
+        },
+        {
+          "name": "inertia",
+          "type": "float",
+          "paramName": "inertia"
+        },
+        {
+          "name": "maxBlocks",
+          "type": "float",
+          "paramName": "maxBlocks"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "vec4"
+        }
+      ],
+      "customGLSL": "// @node macroblockFlow\n// @title Macroblock Flow\n// @category custom\n// @description Codec-style motion estimation: one motion vector per blockPx x blockPx macroblock, solved with 3 coarse-to-fine Lucas-Kanade iterations on blurred luma of a Mosh History buffer (top = current, bottom = previous frame). Put it in a small rgba16f / nearest Feedback (e.g. 160x90) and wire that out back into flowPrev. out.xy = motion in uv per frame, z = mean warp error (high = the block can't be predicted), smoothed over time by inertia (P-frame vector repetition).\n\nfloat mf_L(sampler2D h, vec2 p, float top, vec2 r) {\n    vec3 s = vec3(0.0);\n    for (int k = 0; k < 4; k++) {\n        vec2 o = vec2((k & 1) == 0 ? -r.x : r.x, (k & 2) == 0 ? -r.y : r.y);\n        vec2 q = clamp(p + o, 0.002, 0.998);\n        s += texture(h, vec2(q.x, q.y * 0.5 + top)).rgb;\n    }\n    return dot(s * 0.25, vec3(0.299, 0.587, 0.114));\n}\n\nvec4 macroblockFlow(vec2 uv, sampler2D hist, sampler2D flowPrev, float blockPx, float inertia, float maxBlocks) {\n    vec2 res = vec2(textureSize(hist, 0)) * vec2(1.0, 0.5);\n    vec2 bs = max(blockPx, 4.0) / res;\n    vec2 c = (floor(uv / bs) + 0.5) * bs;\n    vec2 v = vec2(0.0);\n    float err = 0.0;\n    for (int it = 0; it < 3; it++) {\n        float spread = it == 0 ? 1.6 : 1.0;\n        vec2 h = bs * (it == 0 ? 0.5 : 0.25);\n        vec2 r = h * 0.5;\n        float a11 = 0.0, a12 = 0.0, a22 = 0.0, b1 = 0.0, b2 = 0.0;\n        err = 0.0;\n        for (int j = 0; j < 4; j++) {\n            for (int i = 0; i < 4; i++) {\n                vec2 p = c + (vec2(float(i), float(j)) - 1.5) * 0.25 * bs * spread;\n                float ix = (mf_L(hist, p + vec2(h.x, 0.0), 0.5, r) - mf_L(hist, p - vec2(h.x, 0.0), 0.5, r)) / (2.0 * h.x);\n                float iy = (mf_L(hist, p + vec2(0.0, h.y), 0.5, r) - mf_L(hist, p - vec2(0.0, h.y), 0.5, r)) / (2.0 * h.y);\n                float itv = mf_L(hist, p, 0.5, r) - mf_L(hist, p - v, 0.0, r);\n                a11 += ix * ix; a12 += ix * iy; a22 += iy * iy;\n                b1 += ix * itv; b2 += iy * itv;\n                err += abs(itv);\n            }\n        }\n        float noise = 0.015 / max(h.x, h.y);\n        float lam = 0.02 * (a11 + a22) + 16.0 * noise * noise;\n        float det = (a11 + lam) * (a22 + lam) - a12 * a12;\n        vec2 dv = -vec2((a22 + lam) * b1 - a12 * b2, (a11 + lam) * b2 - a12 * b1) / max(det, 1e-12);\n        v = clamp(v + dv, -maxBlocks * bs, maxBlocks * bs);\n    }\n    err /= 16.0;\n    vec4 pf = texture(flowPrev, uv);\n    return vec4(mix(v, pf.xy, inertia), mix(err, pf.z, inertia * 0.5), 1.0);\n}"
+    },
+    "MoshStep": {
+      "category": "custom",
+      "inputs": [
+        {
+          "name": "uv",
+          "type": "vec2",
+          "paramName": "uv"
+        },
+        {
+          "name": "mosh",
+          "type": "sampler2D",
+          "paramName": "mosh"
+        },
+        {
+          "name": "hist",
+          "type": "sampler2D",
+          "paramName": "hist"
+        },
+        {
+          "name": "flow",
+          "type": "sampler2D",
+          "paramName": "flow"
+        },
+        {
+          "name": "blockPx",
+          "type": "float",
+          "paramName": "blockPx"
+        },
+        {
+          "name": "motionGain",
+          "type": "float",
+          "paramName": "motionGain"
+        },
+        {
+          "name": "residual",
+          "type": "float",
+          "paramName": "residual"
+        },
+        {
+          "name": "quant",
+          "type": "float",
+          "paramName": "quant"
+        },
+        {
+          "name": "refresh",
+          "type": "float",
+          "paramName": "refresh"
+        },
+        {
+          "name": "intra",
+          "type": "float",
+          "paramName": "intra"
+        },
+        {
+          "name": "drift",
+          "type": "float",
+          "paramName": "drift"
+        },
+        {
+          "name": "keyframe",
+          "type": "float",
+          "paramName": "keyframe"
+        },
+        {
+          "name": "amount",
+          "type": "float",
+          "paramName": "amount"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "vec4"
+        }
+      ],
+      "customGLSL": "// @node moshStep\n// @title Mosh Step\n// @category custom\n// @description One P-frame of a datamosh: the previous moshed frame (mosh = its own rgba16f Feedback, wired back) is moved by the macroblock vectors (flow) and the true source residual (current - motion-compensated previous, quantized by quant) is added on top, so stale colours from the wrong reference are dragged along the real motion. Blocks are re-encoded from the clean source (intra) on a keyframe, at random (refresh) or when the motion error exceeds intra. drift rotates the chroma of moving blocks so the wrong colours wander. amount 0 = clean source.\n\nvec3 ms_cur(sampler2D h, vec2 p) { p = clamp(p, 0.002, 0.998); return texture(h, vec2(p.x, 0.5 + p.y * 0.5)).rgb; }\nvec3 ms_prev(sampler2D h, vec2 p) { p = clamp(p, 0.002, 0.998); return texture(h, vec2(p.x, p.y * 0.5)).rgb; }\n\nfloat ms_hash(vec3 p) {\n    uvec3 q = uvec3(ivec3(floor(p)) + 32768);\n    q = q * 1664525u + 1013904223u;\n    q.x += q.y * q.z; q.y += q.z * q.x; q.z += q.x * q.y;\n    q ^= q >> 16u;\n    q.x += q.y * q.z;\n    return float(q.x) / 4294967295.0;\n}\n\nvec4 moshStep(vec2 uv, sampler2D mosh, sampler2D hist, sampler2D flow, float blockPx, float motionGain, float residual, float quant, float refresh, float intra, float drift, float keyframe, float amount) {\n    vec2 res = vec2(textureSize(hist, 0)) * vec2(1.0, 0.5);\n    vec2 bs = max(blockPx, 4.0) / res;\n    vec2 cell = floor(uv / bs);\n    vec4 f = texture(flow, (cell + 0.5) * bs);\n    vec2 hp = 0.5 / res;\n    vec2 mv = floor(f.xy * motionGain / hp + 0.5) * hp;          // half-pel vectors, like a codec\n\n    vec3 src = ms_cur(hist, uv);\n    vec4 ref = texture(mosh, clamp(uv - mv, 0.0, 1.0));            // wrong reference, moved by the flow\n    vec3 r = src - ms_prev(hist, uv - f.xy);                        // what the encoder would add\n    if (quant > 0.0) r = floor(r / quant + 0.5) * quant;\n    vec3 p = ref.rgb + r * residual;\n\n    // chroma drift on moving blocks (YIQ rotation): the wrong colours wander\n    float speed = min(length(f.xy / bs), 2.0);\n    float ang = drift * 0.35 * speed;\n    vec3 y = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312) * p;\n    float cs = cos(ang), sn = sin(ang);\n    y.yz = mat2(cs, sn, -sn, cs) * y.yz * (1.0 + drift * 0.03 * speed);\n    p = clamp(mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703) * y, 0.0, 1.0);\n\n    float frame = floor(u_time * 60.0);\n    bool fresh = ref.a < 0.5\n        || keyframe > 0.5\n        || ms_hash(vec3(cell, frame)) < refresh * refresh * 0.25\n        || (intra < 0.999 && f.z > mix(0.01, 0.3, intra));\n    vec3 o = fresh ? src : p;\n    return vec4(mix(src, o, clamp(amount, 0.0, 1.0)), 1.0);\n}"
+    },
+    "MoshDisplay": {
+      "category": "custom",
+      "inputs": [
+        {
+          "name": "uv",
+          "type": "vec2",
+          "paramName": "uv"
+        },
+        {
+          "name": "mosh",
+          "type": "sampler2D",
+          "paramName": "mosh"
+        },
+        {
+          "name": "flow",
+          "type": "sampler2D",
+          "paramName": "flow"
+        },
+        {
+          "name": "blockPx",
+          "type": "float",
+          "paramName": "blockPx"
+        },
+        {
+          "name": "blockiness",
+          "type": "float",
+          "paramName": "blockiness"
+        },
+        {
+          "name": "motionView",
+          "type": "float",
+          "paramName": "motionView"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "vec4"
+        }
+      ],
+      "customGLSL": "// @node moshDisplay\n// @title Mosh Display\n// @category custom\n// @description Shows a datamosh buffer with codec looks: blockiness replaces each macroblock by a bilinear plane through 4 samples (DCT low-pass look with hard block edges), motionView overlays the macroblock vectors (hue = direction, brightness = speed) on a block grid.\n\nvec4 moshDisplay(vec2 uv, sampler2D mosh, sampler2D flow, float blockPx, float blockiness, float motionView) {\n    vec2 res = vec2(textureSize(mosh, 0));\n    vec2 bs = max(blockPx, 4.0) / res;\n    vec2 cell = floor(uv / bs);\n    vec2 lp = fract(uv / bs);\n    vec3 pix = texture(mosh, uv).rgb;\n    vec3 a = texture(mosh, (cell + vec2(0.25, 0.25)) * bs).rgb;\n    vec3 b = texture(mosh, (cell + vec2(0.75, 0.25)) * bs).rgb;\n    vec3 c = texture(mosh, (cell + vec2(0.25, 0.75)) * bs).rgb;\n    vec3 d = texture(mosh, (cell + vec2(0.75, 0.75)) * bs).rgb;\n    vec2 w = clamp((lp - 0.25) * 2.0, 0.0, 1.0);\n    vec3 plane = mix(mix(a, b, w.x), mix(c, d, w.x), w.y);\n    vec3 col = mix(pix, plane, blockiness);\n\n    vec2 v = texture(flow, (cell + 0.5) * bs).xy / bs;     // blocks per frame\n    float mag = clamp(length(v) * 2.0, 0.0, 1.0);\n    vec3 mvc = (0.5 + 0.5 * cos(atan(v.y, v.x) + vec3(0.0, 2.1, 4.2))) * mag;\n    vec2 e = min(lp, 1.0 - lp) * blockPx;\n    float grid = 1.0 - step(0.75, min(e.x, e.y));\n    col = mix(col, col * 0.3 + mvc + grid * 0.15, motionView);\n    return vec4(col, 1.0);\n}"
+    }
+  },
+  "editorStates": []
+}

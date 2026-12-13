@@ -1,0 +1,1613 @@
+{
+  "name": "Hyperbolic Sierpinski",
+  "description": "A flight through hyperbolic space H3 tiled by the order-5 cubic honeycomb {4,3,5} (cubes, five around every edge): every cell holds a spinning Sierpinski tetrahedron, the cell edges are glowing beams, and the camera glides one cell per beat (eased on the beat clock) and rolls over the bar. Beat flashes ripple outward through the honeycomb. Built from stock nodes: Hyperbolic Move + Hyperbolic Fold 3D turn the stock Raymarch into a true hyperbolic ray marcher (exponential coordinates: straight rays are geodesics), Sierpinski Tetrahedron, Bloom. Parameters panel: Flight, Sculpture, Honeycomb, Look.",
+  "version": "1.0",
+  "timestamp": "2026-11-09T23:57:06.490Z",
+  "graph": {
+    "nodes": [
+      {
+        "id": 0,
+        "type": "Param",
+        "x": 80,
+        "y": 322,
+        "data": {
+          "label": "Cells per beat",
+          "kind": "float",
+          "value": 1,
+          "default": 1,
+          "min": 0,
+          "max": 4,
+          "step": 0.25,
+          "scale": "linear",
+          "section": "Flight",
+          "order": 0,
+          "description": ""
+        }
+      },
+      {
+        "id": 1,
+        "type": "Param",
+        "x": 80,
+        "y": 448,
+        "data": {
+          "label": "Roll (turns per bar)",
+          "kind": "float",
+          "value": 0.125,
+          "default": 0.125,
+          "min": 0,
+          "max": 1,
+          "step": 0.005,
+          "scale": "linear",
+          "section": "Flight",
+          "order": 1,
+          "description": ""
+        }
+      },
+      {
+        "id": 2,
+        "type": "Param",
+        "x": 358,
+        "y": 273,
+        "data": {
+          "label": "Sponge levels",
+          "kind": "float",
+          "value": 4,
+          "default": 4,
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "scale": "linear",
+          "section": "Sponge",
+          "order": 0,
+          "description": ""
+        }
+      },
+      {
+        "id": 5,
+        "type": "Param",
+        "x": 1702,
+        "y": 80,
+        "data": {
+          "label": "Sponge colour A",
+          "kind": "color",
+          "value": [
+            1,
+            0.72,
+            0.35
+          ],
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Sponge",
+          "order": 3,
+          "description": "",
+          "default": [
+            1,
+            0.72,
+            0.35
+          ],
+          "alpha": false
+        }
+      },
+      {
+        "id": 6,
+        "type": "Param",
+        "x": 1702,
+        "y": 437,
+        "data": {
+          "label": "Sponge colour B",
+          "kind": "color",
+          "value": [
+            0.35,
+            0.12,
+            0.8
+          ],
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Sponge",
+          "order": 4,
+          "description": "",
+          "default": [
+            0.55,
+            0.25,
+            1
+          ],
+          "alpha": false
+        }
+      },
+      {
+        "id": 8,
+        "type": "Param",
+        "x": 1242,
+        "y": 380,
+        "data": {
+          "label": "Glow colour",
+          "kind": "color",
+          "value": [
+            0.2,
+            0.85,
+            1
+          ],
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Sponge",
+          "order": 1,
+          "description": "",
+          "default": [
+            0.2,
+            0.85,
+            1
+          ],
+          "alpha": false
+        }
+      },
+      {
+        "id": 9,
+        "type": "Param",
+        "x": 1242,
+        "y": 512,
+        "data": {
+          "label": "Beat ripple (beats per unit)",
+          "kind": "float",
+          "value": 0.35,
+          "default": 0.35,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Sponge",
+          "order": 2,
+          "description": ""
+        }
+      },
+      {
+        "id": 10,
+        "type": "Param",
+        "x": 1242,
+        "y": 638,
+        "data": {
+          "label": "Beat flash",
+          "kind": "float",
+          "value": 3,
+          "default": 3,
+          "min": 0,
+          "max": 8,
+          "step": 0.05,
+          "scale": "linear",
+          "section": "Sponge",
+          "order": 3,
+          "description": ""
+        }
+      },
+      {
+        "id": 11,
+        "type": "Param",
+        "x": 2140,
+        "y": 125,
+        "data": {
+          "label": "Fog",
+          "kind": "float",
+          "value": 0.45,
+          "default": 0.3,
+          "min": 0,
+          "max": 1.5,
+          "step": 0.01,
+          "scale": "linear",
+          "section": "Look",
+          "order": 0,
+          "description": ""
+        }
+      },
+      {
+        "id": 12,
+        "type": "Param",
+        "x": 2140,
+        "y": 251,
+        "data": {
+          "label": "Bloom",
+          "kind": "float",
+          "value": 1,
+          "default": 1,
+          "min": 0,
+          "max": 4,
+          "step": 0.05,
+          "scale": "linear",
+          "section": "Look",
+          "order": 1,
+          "description": ""
+        }
+      },
+      {
+        "id": 13,
+        "type": "Param",
+        "x": 2140,
+        "y": 646,
+        "data": {
+          "label": "Exposure",
+          "kind": "float",
+          "value": 1.2,
+          "default": 1.2,
+          "min": 0.2,
+          "max": 4,
+          "step": 0.05,
+          "scale": "linear",
+          "section": "Look",
+          "order": 2,
+          "description": ""
+        }
+      },
+      {
+        "id": 14,
+        "type": "Beat",
+        "x": 80,
+        "y": 144,
+        "data": {
+          "decay": 6,
+          "rate": 1,
+          "threshold": 0.5,
+          "clock": "stable",
+          "gate": "fade"
+        }
+      },
+      {
+        "id": 15,
+        "type": "MathExpression",
+        "x": 320,
+        "y": 80,
+        "data": {
+          "a": 0,
+          "b": 0,
+          "c": 0,
+          "d": 0,
+          "expr": "b * a * 1.06127506"
+        }
+      },
+      {
+        "id": 16,
+        "type": "MathExpression",
+        "x": 320,
+        "y": 290,
+        "data": {
+          "a": 0,
+          "b": 0,
+          "c": 0,
+          "d": 0,
+          "expr": "b * 0.25 * tau * a"
+        }
+      },
+      {
+        "id": 18,
+        "type": "Rotate3D",
+        "x": 80,
+        "y": 124,
+        "data": {
+          "angle": 0.785,
+          "p": "@p",
+          "axis": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": 19,
+        "type": "HyperbolicMove",
+        "x": 320,
+        "y": 135,
+        "data": {
+          "offset": [
+            0,
+            0.04,
+            0.03
+          ]
+        }
+      },
+      {
+        "id": 20,
+        "type": "HyperbolicFold3D",
+        "x": 560,
+        "y": 80,
+        "data": {
+          "travel": 0,
+          "p": "@p"
+        }
+      },
+      {
+        "id": 24,
+        "type": "Add",
+        "x": 80,
+        "y": 96,
+        "data": {
+          "b": 0.05
+        }
+      },
+      {
+        "id": 26,
+        "type": "Min",
+        "x": 218,
+        "y": 80,
+        "data": {
+          "a": 0,
+          "b": 1
+        }
+      },
+      {
+        "id": 27,
+        "type": "CameraObject",
+        "x": 80,
+        "y": 135,
+        "data": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "target": [
+            1,
+            0,
+            0
+          ],
+          "fov": 80
+        }
+      },
+      {
+        "id": 28,
+        "type": "Raymarch",
+        "x": 320,
+        "y": 80,
+        "data": {
+          "steps": 160,
+          "maxDist": 9,
+          "sdf": "min(length(p) - 1.0, p.y + 1.0)",
+          "camera": "Camera(vec3(0.0, 1.0, 4.5), vec3(0.0), 45.0)",
+          "uv": "pt_centeredUV()",
+          "light": "normalize(vec3(0.6, 0.8, 0.4))"
+        }
+      },
+      {
+        "id": 29,
+        "type": "Rotate3D",
+        "x": 532,
+        "y": 124,
+        "data": {
+          "angle": 0.785,
+          "p": "@p",
+          "axis": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": 30,
+        "type": "HyperbolicMove",
+        "x": 792,
+        "y": 135,
+        "data": {
+          "offset": [
+            0,
+            0.04,
+            0.03
+          ]
+        }
+      },
+      {
+        "id": 31,
+        "type": "HyperbolicFold3D",
+        "x": 1052,
+        "y": 80,
+        "data": {
+          "travel": 0,
+          "p": "@p"
+        }
+      },
+      {
+        "id": 38,
+        "type": "Mix",
+        "x": 1096,
+        "y": 326,
+        "data": {
+          "a": 0,
+          "b": 1,
+          "t": 0.5
+        }
+      },
+      {
+        "id": 39,
+        "type": "Negate",
+        "x": 80,
+        "y": 225,
+        "data": {
+          "x": 0
+        }
+      },
+      {
+        "id": 40,
+        "type": "Lambert",
+        "x": 340,
+        "y": 214,
+        "data": {}
+      },
+      {
+        "id": 42,
+        "type": "Multiply",
+        "x": 600,
+        "y": 230,
+        "data": {
+          "b": 0.8
+        }
+      },
+      {
+        "id": 43,
+        "type": "Add",
+        "x": 758,
+        "y": 147,
+        "data": {
+          "b": 0.04
+        }
+      },
+      {
+        "id": 44,
+        "type": "Multiply",
+        "x": 1096,
+        "y": 80,
+        "data": {}
+      },
+      {
+        "id": 45,
+        "type": "Multiply",
+        "x": 1356,
+        "y": 182,
+        "data": {}
+      },
+      {
+        "id": 46,
+        "type": "Fresnel",
+        "x": 1096,
+        "y": 176,
+        "data": {
+          "power": 3,
+          "n": "vec3(0.0, 1.0, 0.0)",
+          "v": "vec3(0.0, 0.0, 1.0)"
+        }
+      },
+      {
+        "id": 47,
+        "type": "Multiply",
+        "x": 1356,
+        "y": 278,
+        "data": {}
+      },
+      {
+        "id": 48,
+        "type": "Add",
+        "x": 1514,
+        "y": 230,
+        "data": {}
+      },
+      {
+        "id": 49,
+        "type": "Multiply",
+        "x": 80,
+        "y": 118,
+        "data": {}
+      },
+      {
+        "id": 50,
+        "type": "Subtract",
+        "x": 218,
+        "y": 118,
+        "data": {}
+      },
+      {
+        "id": 51,
+        "type": "Fract",
+        "x": 356,
+        "y": 113,
+        "data": {
+          "x": 0
+        }
+      },
+      {
+        "id": 52,
+        "type": "BeatEnvelope",
+        "x": 596,
+        "y": 80,
+        "data": {
+          "k": 5,
+          "shape": "ad",
+          "gate": "fade",
+          "phase": "u_beatPhase"
+        }
+      },
+      {
+        "id": 53,
+        "type": "Multiply",
+        "x": 836,
+        "y": 118,
+        "data": {}
+      },
+      {
+        "id": 54,
+        "type": "Multiply",
+        "x": 974,
+        "y": 118,
+        "data": {}
+      },
+      {
+        "id": 55,
+        "type": "Add",
+        "x": 1112,
+        "y": 118,
+        "data": {
+          "b": 0.5
+        }
+      },
+      {
+        "id": 56,
+        "type": "Multiply",
+        "x": 1250,
+        "y": 118,
+        "data": {}
+      },
+      {
+        "id": 58,
+        "type": "Multiply",
+        "x": 80,
+        "y": 156,
+        "data": {}
+      },
+      {
+        "id": 59,
+        "type": "Negate",
+        "x": 218,
+        "y": 151,
+        "data": {
+          "x": 0
+        }
+      },
+      {
+        "id": 60,
+        "type": "Exp",
+        "x": 458,
+        "y": 151,
+        "data": {
+          "x": 0
+        }
+      },
+      {
+        "id": 61,
+        "type": "Multiply",
+        "x": 698,
+        "y": 156,
+        "data": {}
+      },
+      {
+        "id": 62,
+        "type": "Mix",
+        "x": 836,
+        "y": 129,
+        "data": {
+          "a": [
+            0.012,
+            0.006,
+            0.03
+          ],
+          "b": 1,
+          "t": 0.5
+        }
+      },
+      {
+        "id": 63,
+        "type": "Vec3ToVec4",
+        "x": 1076,
+        "y": 140,
+        "data": {}
+      },
+      {
+        "id": 64,
+        "type": "Bloom",
+        "x": 1316,
+        "y": 107,
+        "data": {
+          "threshold": 0.8,
+          "knee": 0.6,
+          "intensity": 0.8,
+          "radius": 0.75,
+          "maxSize": 1920
+        }
+      },
+      {
+        "id": 65,
+        "type": "TextureSample",
+        "x": 1556,
+        "y": 140,
+        "data": {}
+      },
+      {
+        "id": 66,
+        "type": "Swizzle",
+        "x": 1796,
+        "y": 140,
+        "data": {
+          "v": 0,
+          "mask": "rgb"
+        }
+      },
+      {
+        "id": 67,
+        "type": "TonemapACES",
+        "x": 2036,
+        "y": 140,
+        "data": {
+          "exposure": 1,
+          "color": "vec3(1.0, 0.5, 0.2)"
+        }
+      },
+      {
+        "id": 68,
+        "type": "Vignette",
+        "x": 2276,
+        "y": 107,
+        "data": {
+          "radius": 0.75,
+          "softness": 0.45,
+          "amount": 1,
+          "color": "vec3(1.0)",
+          "uv": "pt_uvStretch()"
+        }
+      },
+      {
+        "id": 69,
+        "type": "Grain",
+        "x": 2516,
+        "y": 118,
+        "data": {
+          "intensity": 0.035,
+          "amount": 1,
+          "color": "vec3(1.0)",
+          "t": "u_time"
+        }
+      },
+      {
+        "id": 70,
+        "type": "Preview",
+        "x": 2756,
+        "y": 80,
+        "data": {},
+        "width": 300,
+        "height": 200.75,
+        "isBackground": false
+      },
+      {
+        "id": 71,
+        "type": "Preview",
+        "x": 2944,
+        "y": 324,
+        "data": {},
+        "width": 300,
+        "height": 200.75,
+        "isBackground": true
+      },
+      {
+        "id": 72,
+        "type": "MengerSponge",
+        "x": 80,
+        "y": 80,
+        "data": {
+          "size": 0.48586827,
+          "iterations": 4,
+          "p": "@p",
+          "center": "vec3(0.0)"
+        }
+      },
+      {
+        "id": 73,
+        "type": "MathExpression",
+        "x": 80,
+        "y": 149,
+        "data": {
+          "a": 0,
+          "b": 0,
+          "c": 0,
+          "d": 0,
+          "expr": "0.55 * sin(b * 1.5708)"
+        }
+      },
+      {
+        "id": 74,
+        "type": "MathExpression",
+        "x": 338,
+        "y": 80,
+        "data": {
+          "a": 0,
+          "b": 0,
+          "c": 0,
+          "d": 0,
+          "expr": "0.3 * sin(b * 0.7854 + 1.0)"
+        }
+      },
+      {
+        "id": 75,
+        "type": "Rotate3D",
+        "x": 338,
+        "y": 290,
+        "data": {
+          "angle": 0.785,
+          "p": "@p",
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        }
+      },
+      {
+        "id": 76,
+        "type": "Rotate3D",
+        "x": 596,
+        "y": 185,
+        "data": {
+          "angle": 0.785,
+          "p": "@p",
+          "axis": [
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "id": 77,
+        "type": "Rotate3D",
+        "x": 80,
+        "y": 80,
+        "data": {
+          "angle": 0.785,
+          "p": "@p",
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        }
+      },
+      {
+        "id": 78,
+        "type": "Rotate3D",
+        "x": 320,
+        "y": 80,
+        "data": {
+          "angle": 0.785,
+          "p": "@p",
+          "axis": [
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "id": 79,
+        "type": "Multiply",
+        "x": 80,
+        "y": 85,
+        "data": {
+          "b": 2
+        }
+      },
+      {
+        "id": 80,
+        "type": "Cos",
+        "x": 218,
+        "y": 80,
+        "data": {
+          "x": 0
+        }
+      },
+      {
+        "id": 81,
+        "type": "Multiply",
+        "x": 458,
+        "y": 85,
+        "data": {
+          "b": 0.5
+        }
+      },
+      {
+        "id": 82,
+        "type": "Add",
+        "x": 596,
+        "y": 85,
+        "data": {
+          "b": 0.5
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromId": 14,
+        "fromOutput": 5,
+        "toId": 15,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 0,
+        "fromOutput": 0,
+        "toId": 15,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 14,
+        "fromOutput": 5,
+        "toId": 16,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 1,
+        "fromOutput": 0,
+        "toId": 16,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 16,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 18,
+        "fromOutput": 0,
+        "toId": 19,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 19,
+        "fromOutput": 0,
+        "toId": 20,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 15,
+        "fromOutput": 0,
+        "toId": 20,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 20,
+        "fromOutput": 1,
+        "toId": 24,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 24,
+        "fromOutput": 0,
+        "toId": 26,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 26,
+        "fromOutput": 0,
+        "toId": 28,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 27,
+        "fromOutput": 0,
+        "toId": 28,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 16,
+        "fromOutput": 0,
+        "toId": 29,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 29,
+        "fromOutput": 0,
+        "toId": 30,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 30,
+        "fromOutput": 0,
+        "toId": 31,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 15,
+        "fromOutput": 0,
+        "toId": 31,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 5,
+        "fromOutput": 0,
+        "toId": 38,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 6,
+        "fromOutput": 0,
+        "toId": 38,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 28,
+        "fromOutput": 7,
+        "toId": 39,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 28,
+        "fromOutput": 4,
+        "toId": 40,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 39,
+        "fromOutput": 0,
+        "toId": 40,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 40,
+        "fromOutput": 0,
+        "toId": 42,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 42,
+        "fromOutput": 0,
+        "toId": 43,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 43,
+        "fromOutput": 0,
+        "toId": 44,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 28,
+        "fromOutput": 5,
+        "toId": 44,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 38,
+        "fromOutput": 0,
+        "toId": 45,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 44,
+        "fromOutput": 0,
+        "toId": 45,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 28,
+        "fromOutput": 4,
+        "toId": 46,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 39,
+        "fromOutput": 0,
+        "toId": 46,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 46,
+        "fromOutput": 0,
+        "toId": 47,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 45,
+        "fromOutput": 0,
+        "toId": 48,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 47,
+        "fromOutput": 0,
+        "toId": 48,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 28,
+        "fromOutput": 2,
+        "toId": 49,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 9,
+        "fromOutput": 0,
+        "toId": 49,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 14,
+        "fromOutput": 1,
+        "toId": 50,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 49,
+        "fromOutput": 0,
+        "toId": 50,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 50,
+        "fromOutput": 0,
+        "toId": 51,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 51,
+        "fromOutput": 0,
+        "toId": 52,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 52,
+        "fromOutput": 0,
+        "toId": 53,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 14,
+        "fromOutput": 6,
+        "toId": 53,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 53,
+        "fromOutput": 0,
+        "toId": 54,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 10,
+        "fromOutput": 0,
+        "toId": 54,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 54,
+        "fromOutput": 0,
+        "toId": 55,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 8,
+        "fromOutput": 0,
+        "toId": 56,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 55,
+        "fromOutput": 0,
+        "toId": 56,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 28,
+        "fromOutput": 2,
+        "toId": 58,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 11,
+        "fromOutput": 0,
+        "toId": 58,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 58,
+        "fromOutput": 0,
+        "toId": 59,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 59,
+        "fromOutput": 0,
+        "toId": 60,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 60,
+        "fromOutput": 0,
+        "toId": 61,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 28,
+        "fromOutput": 1,
+        "toId": 61,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 61,
+        "fromOutput": 0,
+        "toId": 62,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 62,
+        "fromOutput": 0,
+        "toId": 63,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 63,
+        "fromOutput": 0,
+        "toId": 64,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 12,
+        "fromOutput": 0,
+        "toId": 64,
+        "toInput": 3,
+        "swizzle": null
+      },
+      {
+        "fromId": 64,
+        "fromOutput": 0,
+        "toId": 65,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 65,
+        "fromOutput": 0,
+        "toId": 66,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 66,
+        "fromOutput": 0,
+        "toId": 67,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 13,
+        "fromOutput": 0,
+        "toId": 67,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 67,
+        "fromOutput": 0,
+        "toId": 68,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 68,
+        "fromOutput": 0,
+        "toId": 69,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 69,
+        "fromOutput": 0,
+        "toId": 70,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 69,
+        "fromOutput": 0,
+        "toId": 71,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 20,
+        "fromOutput": 6,
+        "toId": 72,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 2,
+        "fromOutput": 0,
+        "toId": 72,
+        "toInput": 3,
+        "swizzle": null
+      },
+      {
+        "fromId": 72,
+        "fromOutput": 0,
+        "toId": 26,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 14,
+        "fromOutput": 5,
+        "toId": 73,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 14,
+        "fromOutput": 5,
+        "toId": 74,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 73,
+        "fromOutput": 0,
+        "toId": 75,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 75,
+        "fromOutput": 0,
+        "toId": 76,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 74,
+        "fromOutput": 0,
+        "toId": 76,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 76,
+        "fromOutput": 0,
+        "toId": 18,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 28,
+        "fromOutput": 3,
+        "toId": 77,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 73,
+        "fromOutput": 0,
+        "toId": 77,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 77,
+        "fromOutput": 0,
+        "toId": 78,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 74,
+        "fromOutput": 0,
+        "toId": 78,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 78,
+        "fromOutput": 0,
+        "toId": 29,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 31,
+        "fromOutput": 4,
+        "toId": 79,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 79,
+        "fromOutput": 0,
+        "toId": 80,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 80,
+        "fromOutput": 0,
+        "toId": 81,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 81,
+        "fromOutput": 0,
+        "toId": 82,
+        "toInput": 0,
+        "swizzle": null
+      },
+      {
+        "fromId": 82,
+        "fromOutput": 0,
+        "toId": 38,
+        "toInput": 2,
+        "swizzle": null
+      },
+      {
+        "fromId": 56,
+        "fromOutput": 0,
+        "toId": 47,
+        "toInput": 1,
+        "swizzle": null
+      },
+      {
+        "fromId": 48,
+        "fromOutput": 0,
+        "toId": 62,
+        "toInput": 1,
+        "swizzle": null
+      }
+    ],
+    "nextNodeId": 83,
+    "panX": -787.4854614412136,
+    "panY": 399.62705436156756,
+    "zoom": 0.4560682680151707,
+    "groups": [
+      {
+        "id": "g1",
+        "name": "Music & Flight",
+        "parentId": null,
+        "nodeIds": [
+          14,
+          15,
+          16
+        ],
+        "x": 358,
+        "y": 406
+      },
+      {
+        "id": "g2",
+        "name": "Hyperbolic Space",
+        "parentId": "g4",
+        "nodeIds": [
+          18,
+          19,
+          20
+        ],
+        "x": 506,
+        "y": 87
+      },
+      {
+        "id": "g3",
+        "name": "Cell Step Limit",
+        "parentId": "g4",
+        "nodeIds": [
+          24,
+          26
+        ],
+        "x": 1334,
+        "y": 95
+      },
+      {
+        "id": "g4",
+        "name": "Scene SDF",
+        "parentId": null,
+        "nodeIds": [],
+        "x": 788,
+        "y": 354
+      },
+      {
+        "id": "g5",
+        "name": "Camera & Raymarch",
+        "parentId": null,
+        "nodeIds": [
+          27,
+          28
+        ],
+        "x": 1242,
+        "y": 140
+      },
+      {
+        "id": "g6",
+        "name": "Material Lookup",
+        "parentId": null,
+        "nodeIds": [
+          29,
+          30,
+          31
+        ],
+        "x": 1702,
+        "y": 219
+      },
+      {
+        "id": "g7",
+        "name": "Sponge Shading",
+        "parentId": null,
+        "nodeIds": [
+          38,
+          39,
+          40,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48
+        ],
+        "x": 2140,
+        "y": 384
+      },
+      {
+        "id": "g8",
+        "name": "Beat Ripple Glow",
+        "parentId": null,
+        "nodeIds": [
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56
+        ],
+        "x": 1702,
+        "y": 576
+      },
+      {
+        "id": "g9",
+        "name": "Fog & Post",
+        "parentId": null,
+        "nodeIds": [
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70
+        ],
+        "x": 2584,
+        "y": 332,
+        "exposed": {
+          "inputs": [],
+          "outputs": [
+            {
+              "node": 69,
+              "port": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "g10",
+        "name": "Camera Pan",
+        "parentId": "g4",
+        "nodeIds": [
+          73,
+          74,
+          75,
+          76
+        ],
+        "x": 80,
+        "y": 87
+      },
+      {
+        "id": "g11",
+        "name": "Pan (shading copy)",
+        "parentId": "g6",
+        "nodeIds": [
+          77,
+          78
+        ],
+        "x": 80,
+        "y": 116
+      },
+      {
+        "id": "g12",
+        "name": "Menger Sponge",
+        "parentId": "g4",
+        "nodeIds": [
+          72
+        ],
+        "x": 934,
+        "y": 95
+      },
+      {
+        "id": "g13",
+        "name": "Cell Tint",
+        "parentId": "g7",
+        "nodeIds": [
+          79,
+          80,
+          81,
+          82
+        ],
+        "x": 758,
+        "y": 250
+      }
+    ]
+  },
+  "customNodes": {},
+  "editorStates": []
+}
