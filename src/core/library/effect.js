@@ -153,6 +153,40 @@ export const EffectNodes = {
         guard: true
     }),
 
+    'TrailSample': libNode({
+        category: C,
+        displayTitle: 'Trail Sample',
+        description: 'Reads a Trail History: where point index (0..7) was age seconds ago (interpolated between samples; 0 = now) and the stamp recorded then (with the default beat stamp, fract(stamp / 4) is the bar phase at that moment: 0 on downbeats). valid = 1 while age is within the recorded history, length = the history length in seconds. Works in any shader, also in Render 3D instance / vertex sub-graphs (one instance per trail sample).',
+        inputs: [
+            { name: 'tex', type: 'sampler2D', default: 'u_camera', description: 'Trail History tex' },
+            { name: 'index', type: 'float', default: '0.0', description: 'Point index 0..7 (p0..p7)' },
+            { name: 'age', type: 'float', default: '0.0', description: 'Seconds into the past' }
+        ],
+        outputs: [
+            { name: 'position', type: 'vec3' },
+            { name: 'stamp', type: 'float' },
+            { name: 'valid', type: 'float' },
+            { name: 'length', type: 'float' }
+        ],
+        body: (I, { v }) => ({
+            code: [
+                `vec4 ${v}_m = texelFetch(${I.tex}, ivec2(0, 8), 0);`,
+                `int ${v}_row = clamp(int(${I.index} + 0.5), 0, 7);`,
+                `float ${v}_age = max(${I.age}, 0.0);`,
+                `float ${v}_xm = max(${v}_m.z - 1.0, 0.0);`,
+                `float ${v}_x = clamp(${v}_age <= ${v}_m.y ? ${v}_age / max(${v}_m.y, 1e-6) : 1.0 + (${v}_age - ${v}_m.y) * ${v}_m.x, 0.0, ${v}_xm);`,
+                `int ${v}_i0 = int(floor(${v}_x));`,
+                `vec4 ${v}_s = mix(texelFetch(${I.tex}, ivec2(${v}_i0, ${v}_row), 0), texelFetch(${I.tex}, ivec2(min(${v}_i0 + 1, int(${v}_xm)), ${v}_row), 0), fract(${v}_x));`
+            ].join('\n'),
+            out: {
+                position: `${v}_s.xyz`,
+                stamp: `${v}_s.w`,
+                valid: `step(${v}_age, ${v}_m.y + max(${v}_m.z - 2.0, 0.0) / max(${v}_m.x, 1e-6))`,
+                length: `${v}_m.w`
+            }
+        })
+    }),
+
     'EdgeDetect': effectNode({
         category: C,
         description: 'Sobel edge detection on a texture: edges = edge strength (0..1+), color = edges as white lines. amount scales the edge response (0 = no edges).',
@@ -164,7 +198,42 @@ export const EffectNodes = {
         full: (I, ctx) => sobel(I, ctx, null),
         general: (I, ctx, a) => sobel(I, ctx, a),
         bypass: () => ({ edges: '0.0', color: 'vec3(0.0)' })
-    })
+    }),
+
+    // Own render passes (runtime: src/render3d/BloomNode.js); outputs are textures of this frame
+    'Bloom': {
+        category: C,
+        displayTitle: 'Bloom',
+        description: 'HDR bloom of the current frame (not the previous one, unlike a Feedback chain): in is the scene colour sub-graph in linear HDR (any colour or texture; values above threshold glow). Rendered in the node\'s own passes, once per frame when an output is used: soft-knee threshold, a 6-level 13-tap downsample chain and tent-filtered upsampling. Outputs are textures: color = in + bloom x intensity, bloom = the bloom alone (rgb). threshold = brightness where bloom starts (1 = only HDR values above 1), knee = softness of the threshold as a fraction of it (0 = hard cut), intensity = bloom strength (0 = color is in unchanged), radius 0..1 = spread (small = tight halo, 1 = wide glow). The four parameters are live: inline values, Params, Time or ScenePresence never recompile. Size follows the output being shown (render quality scale included, render_preview size while rendering), capped by data.maxSize px. HDR targets are rgba16f (rgba8 where float targets are unsupported).',
+        inputs: [
+            { name: 'in', type: 'vec4', description: 'Scene colour, linear HDR (values above threshold bloom); a colour sub-graph or a texture' },
+            { name: 'threshold', type: 'float', default: '1.0', description: 'Brightness (max of r, g, b) where bloom starts' },
+            { name: 'knee', type: 'float', default: '0.5', description: 'Soft threshold: width of the transition as a fraction of threshold (0 = hard cut)' },
+            { name: 'intensity', type: 'float', default: '0.8', description: 'Bloom strength (0 = no bloom)' },
+            { name: 'radius', type: 'float', default: '0.6', description: 'Spread 0..1: tight halo to wide glow' }
+        ],
+        outputs: [
+            { name: 'color', type: 'sampler2D', description: 'in + bloom (HDR texture, this frame)' },
+            { name: 'bloom', type: 'sampler2D', description: 'The bloom alone (rgb, alpha 1)' }
+        ],
+        data: { threshold: 1, knee: 0.5, intensity: 0.8, radius: 0.6, maxSize: 1920 },
+        hasInputFields: true,
+        inlineInputs: true,
+        isLibraryNode: true,
+        isBloom: true,
+        isTextureSourceNode: true, // ShaderCompiler: compiled as texture uniforms, inputs are not traversed
+        glsl: (node) => {
+            const v = node.varName;
+            const uniforms = [];
+            node.outputVars = {};
+            for (const name of ['color', 'bloom']) {
+                // Bound like JS node textures (FeedbackRenderer.injectFeedbackTextures: getTexture / liveTexture)
+                uniforms.push({ name: `${v}_${name}`, type: 'sampler2D', value: 0, jsTextureNodeId: node.id, jsTextureOutput: name });
+                node.outputVars[name] = `${v}_${name}`;
+            }
+            return { code: '', output: `${v}_color`, uniforms };
+        }
+    }
 };
 
 function blur9(I, { v }, radius) {

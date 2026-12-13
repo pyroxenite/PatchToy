@@ -390,12 +390,12 @@ export class CompilationManager {
             collectedErrors.push(...this.formatFeedbackErrors(fb));
         }
         if (feedbackFailed) this.nodeGraph.render();
-        // Render 3D programs are separate shaders too (src/render3d)
+        // Render 3D and Bloom programs are separate shaders too (src/render3d)
         if (this.render3d) {
             const r3 = this.render3d.collectErrors();
             if (r3.length) {
                 anyErrors = true;
-                if (!firstErrorNode) firstErrorNode = this.nodeGraph.nodes.find(n => n.isRender3DNode && n.hasError) || null;
+                if (!firstErrorNode) firstErrorNode = this.nodeGraph.nodes.find(n => (n.isRender3DNode || n.isBloomNode) && n.hasError) || null;
                 collectedErrors.push(...r3);
                 this.nodeGraph.render();
             }

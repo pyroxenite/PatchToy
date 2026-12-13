@@ -635,6 +635,72 @@ export const ControlNodes = {
         }
     }),
 
+    'TrailHistory': controlNode({
+        displayTitle: 'Trail History',
+        description: 'Records up to 8 moving 3D points (p0..p7, e.g. hands and feet from Two-Bone Limb) at a fixed rate (samples per second) over the last length seconds, plus a stamp per sample (data.stampMode: beat = beat position of the beat clock (default; fract(stamp / 4) = 0 on downbeats), seconds = clock time, input = the stamp input). Read it with Trail Sample (point i at an age in seconds, interpolated) to draw motion trails, ribbons or comets: e.g. Render 3D instances along each trail, or glows in a raymarch. Frame-rate independent; nothing is recorded while paused. tex layout: texel (x, i) = (position, stamp) of point i, x = 0 now, x >= 1 the samples from newest to oldest; row 8 holds (rate, age of sample 1, width, length).',
+        inputs: [
+            ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ name: `p${i}`, type: 'vec3', default: 'vec3(0.0)' })),
+            { name: 'stamp', type: 'float', default: '0.0', description: 'Recorded with each sample when data.stampMode = input' },
+            { name: 'length', type: 'float', default: '2.0', description: 'History length in seconds' },
+            { name: 'rate', type: 'float', default: '60.0', description: 'Samples per second' }
+        ],
+        outputs: [{ name: 'tex', type: 'sampler2D' }, { name: 'seconds', type: 'float' }],
+        options: [{ key: 'stampMode', label: 'stamp', values: ['beat', 'seconds', 'input'], default: 'beat' }],
+        isTextureControl: true,
+        js: (I, ctx) => {
+            const S = ctx.state;
+            const rate = clamp(Number(I.rate) || 60, 1, 240);
+            const len = clamp(Number(I.length) || 2, 0.05, 30);
+            const W = clamp(Math.ceil(len * rate) + 2, 3, 2048);
+            const mode = opt(ctx, 'stampMode', ['beat', 'seconds', 'input'], 'beat');
+            const stamp = mode === 'beat' ? (ctx.beat || 0) : mode === 'seconds' ? (ctx.time || 0) : (Number(I.stamp) || 0);
+            const cur = new Float32Array(32);
+            for (let i = 0; i < 8; i++) {
+                const p = I[`p${i}`] || [0, 0, 0];
+                cur[i * 4] = +p[0] || 0; cur[i * 4 + 1] = +p[1] || 0; cur[i * 4 + 2] = +p[2] || 0; cur[i * 4 + 3] = stamp;
+            }
+            // Ring of W samples x 8 points (rgba), head = newest
+            if (!S.ring || S.W !== W) {
+                S.W = W;
+                S.ring = new Float32Array(W * 32);
+                for (let k = 0; k < W; k++) S.ring.set(cur, k * 32);
+                S.head = 0;
+                S.acc = 0;
+                S.last = cur;
+            }
+            const dt = ctx.scratch ? 0 : ctx.dt;
+            if (dt > 0) {
+                const step = 1 / rate;
+                S.acc += dt;
+                let pushes = 0;
+                while (S.acc >= step && pushes < W) {
+                    S.acc -= step;
+                    pushes++;
+                    // This sample was taken S.acc seconds ago: between last frame's inputs and now
+                    const w = clamp(1 - S.acc / dt, 0, 1);
+                    S.head = (S.head + 1) % W;
+                    const o = S.head * 32;
+                    for (let k = 0; k < 32; k++) S.ring[o + k] = S.last[k] + (cur[k] - S.last[k]) * w;
+                }
+                if (S.acc >= step) S.acc %= step; // long stall: drop the backlog
+                S.last = cur;
+            }
+            // Texture: row i = point i by age (x = 0 now, x = 1.. newest to oldest samples), row 8 = meta
+            const data = S.data && S.data.length === W * 9 * 4 ? S.data : (S.data = new Float32Array(W * 9 * 4));
+            for (let x = 0; x < W; x++) {
+                const src = x === 0 ? null : ((S.head - (x - 1)) % W + W) % W * 32;
+                for (let i = 0; i < 8; i++) {
+                    const o = (i * W + x) * 4;
+                    for (let c = 0; c < 4; c++) data[o + c] = src === null ? cur[i * 4 + c] : S.ring[src + i * 4 + c];
+                }
+            }
+            const m = 8 * W * 4;
+            data[m] = rate; data[m + 1] = S.acc; data[m + 2] = W; data[m + 3] = len;
+            S.version = (S.version || 0) + 1;
+            return { tex: { kind: 'data', data, width: W, height: 9, channels: 4, version: S.version }, seconds: len };
+        }
+    }),
+
     'ListTexture': controlNode({
         displayTitle: 'List Texture',
         description: 'Uploads a list of numbers (control-only) as a data texture N x 1 (RGBA32F, NEAREST; value i is texel (i, 0) in the red channel: texelFetch(tex, ivec2(i, 0), 0).r). Re-uploaded only when the list changes. count = the list length (pass it to your GLSL loop).',

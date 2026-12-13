@@ -1726,6 +1726,122 @@ try {
         }
     }
 
+    // 19. Bloom: this frame's HDR bloom in the node's own passes (src/render3d/BloomNode.js)
+    {
+        data = jsonOf(await call('list_node_types', { search: 'Bloom' }));
+        const bt = data?.types?.find(x => x.name === 'Bloom');
+        check(bt?.category === 'effect' && bt.notes?.some(n => /never recompiles/.test(n)), 'list_node_types: Bloom (effect, with notes)', bt);
+        res = await call('build_graph', {
+            clear: true,
+            nodes: [
+                { key: 'dot', type: 'Circle', data: { radius: 0.03 } },
+                { key: 'k', type: 'Float', data: { value: 8 } },
+                { key: 'hot', type: 'Multiply' },
+                { key: 'bl', type: 'Bloom' },
+                { key: 'gain', type: 'Param', data: { label: 'Bloom gain', kind: 'float', min: 0, max: 4, value: 0.8 } },
+                { key: 'pv', type: 'Preview' },
+                { key: 'far', type: 'ValueDisplay', data: { sample: 'custom', u: 0.6, v: 0.5 } },
+                { key: 'mid', type: 'ValueDisplay', data: { sample: 'center' } },
+            ],
+            connections: [
+                { from: 'dot.mask', to: 'hot.a' }, { from: 'k', to: 'hot.b' }, { from: 'hot', to: 'bl.in' },
+                { from: 'gain', to: 'bl.intensity' },
+                { from: 'bl.color', to: 'pv.color' }, { from: 'bl.bloom', to: 'far.value' }, { from: 'bl.color', to: 'mid.value' },
+            ],
+        });
+        data = jsonOf(res);
+        const bIds = data?.ids || {};
+        check(!res.isError && data?.ok !== false && data?.compile?.bloom?.[0]?.ok === true && data.compile.previews?.find(p => p.id === bIds.pv)?.ok === true,
+            'build_graph Circle x 8 -> Bloom -> Preview compiles', textOf(res).slice(0, 500));
+        res = await call('render_preview', { width: 160, height: 100, time: 1 });
+        const lit = jsonOf(res)?.stats;
+        check(!res.isError && lit?.blank === false && lit.luma_max > 200, 'render_preview: Bloom.color renders (not blank)', lit);
+        const probes = async () => {
+            const d = jsonOf(await call('read_probes', { ids: [bIds.far, bIds.mid], wait_ms: 500, history: false }));
+            const at = id => d?.probes?.find(p => p.id === id)?.value;
+            return { far: at(bIds.far), mid: at(bIds.mid) };
+        };
+        const p1 = await probes();
+        check(p1.far?.[0] > 0.002 && p1.far[0] < 1 && p1.mid?.[0] > 8, 'a bright dot spreads: bloom outside the dot, in + bloom on it', p1);
+
+        let cg = await compileIdle();
+        const compiles0 = cg?.control_rate?.compile_count;
+        const st0 = cg?.nodes?.find(n => n.id === bIds.bl)?.bloom;
+        check(st0?.levels >= 5 && st0.renders > 0 && st0.params?.intensity === 'connected' && st0.params.threshold === 1, 'get_project bloom: mip levels, renders, live params', st0);
+        res = await call('set_node_data', { id: bIds.bl, data: { threshold: 20 } });
+        check(!res.isError && jsonOf(res)?.recompiled === false, 'set_node_data Bloom threshold: no recompile', textOf(res).slice(0, 300));
+        const p2 = await probes();
+        check(p2.far?.[0] < 1e-4, 'threshold above the dot brightness: no bloom', p2);
+        await call('set_node_data', { id: bIds.bl, data: { threshold: 1, knee: 0.2, radius: 0.9 } });
+        res = await call('set_param', { label: 'Bloom gain', value: 2.4 });
+        check(!res.isError && jsonOf(res)?.recompiled === false, 'set_param on a Param wired into Bloom.intensity: no recompile', textOf(res).slice(0, 300));
+        const p3 = await probes();
+        check(p3.far?.[0] > p1.far?.[0] * 2, 'intensity (Param) and radius change the bloom live', { p1, p3 });
+        await call('set_param', { label: 'Bloom gain', value: 0 });
+        const p4 = await probes();
+        check(p4.far?.[0] < 1e-4 && Math.abs(p4.mid?.[0] - 8) < 0.05, 'intensity 0: color = in, no bloom', p4);
+        cg = jsonOf(await call('get_project', {}));
+        const st1 = cg?.nodes?.find(n => n.id === bIds.bl)?.bloom;
+        check(cg?.control_rate?.compile_count === compiles0 && st1?.program_links === st0?.program_links, 'Bloom parameter changes: 0 recompiles, 0 program links',
+            { compiles0, compiles1: cg?.control_rate?.compile_count, links0: st0?.program_links, links1: st1?.program_links });
+    }
+
+    // 20. Two-Bone Limb, Trail History / Trail Sample, hyperbolic space and fractal SDFs
+    {
+        const near = (a, b, eps = 1e-3) => Array.isArray(a) && a.every((x, i) => Math.abs(x - b[i]) < eps);
+        res = await call('build_graph', {
+            clear: true,
+            nodes: [
+                { key: 'sw', type: 'Param', data: { label: 'Swing', kind: 'float', min: -3, max: 3, value: 0 } },
+                { key: 'limb', type: 'TwoBoneLimb', data: { root: [0, 1, 0], length1: 0.5, length2: 0.5 } },
+                { key: 'end', type: 'ValueDisplay', data: { sample: 'center' } },
+                { key: 'mv', type: 'HyperbolicMove', data: { p: [0.3, 0, 0], offset: [0.5, 0, 0] } },
+                { key: 'mvd', type: 'ValueDisplay', data: { sample: 'center' } },
+                { key: 'f0', type: 'HyperbolicFold3D', data: { p: [0, 0, 0], travel: 0 } },
+                { key: 'f0d', type: 'ValueDisplay', data: { sample: 'center' } },
+                { key: 'f1', type: 'HyperbolicFold3D', data: { p: [1.06127506, 0, 0], travel: 0 } },
+                { key: 'f1p', type: 'ValueDisplay', data: { sample: 'center' } },
+                { key: 'f1c', type: 'ValueDisplay', data: { sample: 'center' } },
+                { key: 'si', type: 'SierpinskiTetrahedron', data: { p: [0, 0, 0], iterations: 0 } },
+                { key: 'sid', type: 'ValueDisplay', data: { sample: 'center' } },
+                { key: 't', type: 'Time' },
+                { key: 'tv', type: 'MakeVec3' },
+                { key: 'th', type: 'TrailHistory', data: { length: 2, rate: 60 } },
+                { key: 'ts', type: 'TrailSample', data: { index: 0, age: 0.5 } },
+                { key: 'lag', type: 'Subtract' },
+                { key: 'lagd', type: 'ValueDisplay', data: { sample: 'center' } },
+                { key: 'pv', type: 'Preview' },
+            ],
+            connections: [
+                { from: 'sw', to: 'limb.swing' }, { from: 'limb.end', to: 'end.value' },
+                { from: 'mv', to: 'mvd.value' }, { from: 'f0.wall', to: 'f0d.value' },
+                { from: 'f1.p', to: 'f1p.value' }, { from: 'f1.cellDist', to: 'f1c.value' },
+                { from: 'si.d', to: 'sid.value' },
+                { from: 't', to: 'tv.x' }, { from: 'tv', to: 'th.p0' }, { from: 'th.tex', to: 'ts.tex' },
+                { from: 't', to: 'lag.a' }, { from: 'ts.position', to: 'lag.b', accessor: 'x' }, { from: 'lag', to: 'lagd.value' },
+                { from: 'si.d', to: 'pv.color' },
+            ],
+        });
+        data = jsonOf(res);
+        const ids = data?.ids || {};
+        check(!res.isError && data?.ok !== false, 'build_graph with the new nodes compiles', textOf(res).slice(0, 500));
+        const read = async (wait = 600) => {
+            const d = jsonOf(await call('read_probes', { ids: [ids.end, ids.mvd, ids.f0d, ids.f1p, ids.f1c, ids.sid, ids.lagd], wait_ms: wait, history: false }));
+            const at = id => d?.probes?.find(p => p.id === id)?.value;
+            return { end: at(ids.end), mv: at(ids.mvd), wall: at(ids.f0d), f1p: at(ids.f1p), f1c: at(ids.f1c), si: at(ids.sid), lag: at(ids.lagd) };
+        };
+        let r = await read(1500);
+        check(near(r.end?.slice(0, 3), [0, 0, 0]), 'Two-Bone Limb: straight down from (0, 1, 0)', r.end);
+        await call('set_param', { label: 'Swing', value: Math.PI / 2 });
+        r = await read();
+        check(near(r.end?.slice(0, 3), [1, 1, 0]), 'Two-Bone Limb: swing 90 degrees points forward', r.end);
+        check(near(r.mv?.slice(0, 3), [0.8, 0, 0]), 'Hyperbolic Move: collinear moves add their distances', r.mv);
+        check(Math.abs(r.wall - 0.530638) < 1e-3, 'Hyperbolic Fold 3D: cell centre to face = atanh(A)', r.wall);
+        check(near(r.f1p?.slice(0, 3), [0, 0, 0], 2e-3) && Math.abs(r.f1c - 1.061275) < 2e-3, 'Hyperbolic Fold 3D: the next cell centre folds onto the base centre, one cell away', r);
+        check(Math.abs(r.si + 1 / Math.sqrt(3)) < 1e-3, 'Sierpinski Tetrahedron (0 levels): tetrahedron distance at its centre', r.si);
+        check(Math.abs(r.lag - 0.5) < 0.05, 'Trail History + Trail Sample: the point 0.5 s ago', r.lag);
+    }
+
     res = await call('get_status', {});
     data = jsonOf(res);
     check(!res.isError && data?.clients?.length >= 1, 'get_status lists the headless client', textOf(res));

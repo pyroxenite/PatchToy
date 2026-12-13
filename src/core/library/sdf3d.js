@@ -120,6 +120,114 @@ export const SDF3DNodes = {
         expr: I => `pt_rotateAxis(${I.p}, ${I.axis}, -${I.angle})`
     }),
 
+    'HyperbolicFold3D': libNode({
+        category: C,
+        displayTitle: 'Hyperbolic Fold 3D',
+        description: 'Turns a Raymarch scene into hyperbolic space H3 tiled by the order-5 cubic honeycomb {4,3,5} (cubes, five around every edge). Put the camera at the origin (CameraObject position 0, look along +x to fly forward): the scene point p is then read as exponential coordinates (direction = geodesic, length = hyperbolic distance), so the stock Raymarch marches true geodesics and distances. The point is moved by travel (hyperbolic distance along +x, wrapped every two cells by the honeycomb translation symmetry, so it can grow forever: one cell = 1.0613; cells alternate with mirror images of the base cell) and folded into the base cell. Outputs: p = the point in the cell (exponential coordinates at the cell centre: build the cell contents from it, e.g. a Sierpinski Tetrahedron), klein = the same point in Klein coordinates, where the cell is exactly the cube |x|, |y|, |z| <= 0.48587 (fill the cell with a Menger Sponge of size 0.48587 for a continuous lattice; Klein distances never exceed hyperbolic ones, so they are safe march steps), wall = hyperbolic distance to the nearest cell face (min your sdf with wall + 0.05 so steps never skip a cell), edge = distance to the second nearest face (small near cell edges: wireframe glow), camera = the camera in the cell\'s coordinates (headlight direction), cellDist = hyperbolic distance from the camera to the cell centre (fog, beat ripples), depth = reflections used (about the number of cells away). Use Rotate3D on p before it to bank / roll the camera, Hyperbolic Move for other camera offsets.',
+        inputs: [
+            P,
+            { name: 'travel', type: 'float', default: '0.0', description: 'Distance flown along +x (1.0613 = one cell)' }
+        ],
+        outputs: [
+            { name: 'p', type: 'vec3' },
+            { name: 'wall', type: 'float' },
+            { name: 'edge', type: 'float' },
+            { name: 'camera', type: 'vec3' },
+            { name: 'cellDist', type: 'float' },
+            { name: 'depth', type: 'float' },
+            { name: 'klein', type: 'vec3' }
+        ],
+        body: (I, { v }) => ({
+            code: [
+                `float ${v}_s = mod(${I.travel}, 2.12255012);`,
+                `vec4 ${v}_C = vec4(sinh(${v}_s), 0.0, 0.0, cosh(${v}_s));`,
+                `vec4 ${v}_X = pt_hypBoost(pt_hypExp(${I.p}), vec3(${v}_s, 0.0, 0.0));`,
+                `float ${v}_n = 0.0;`,
+                `${v}_X = pt_hypFold435(${v}_X, ${v}_C, ${v}_n);`,
+                `${v}_X /= sqrt(max(${v}_X.w * ${v}_X.w - dot(${v}_X.xyz, ${v}_X.xyz), 1e-9));`,
+                `vec2 ${v}_w = pt_hypWalls435(${v}_X);`
+            ].join('\n'),
+            out: {
+                p: `pt_hypLog(${v}_X)`,
+                klein: `(${v}_X.xyz / ${v}_X.w)`,
+                wall: `${v}_w.x`,
+                edge: `${v}_w.y`,
+                camera: `pt_hypLog(${v}_C)`,
+                cellDist: `acosh(max(${v}_C.w, 1.0))`,
+                depth: `${v}_n`
+            }
+        })
+    }),
+
+    'HyperbolicMove': libNode({
+        category: C,
+        displayTitle: 'Hyperbolic Move',
+        description: 'Moves the camera through hyperbolic space by offset (exponential coordinates: direction and hyperbolic distance) - a true isometry of H3, unlike Translate3D. Put it between the scene point and Hyperbolic Fold 3D (after any Rotate3D that turns the camera). For endless flight use the fold\'s travel input; keep offset for bounded motion (sway, bob, orbit).',
+        inputs: [P, { name: 'offset', type: 'vec3', default: 'vec3(0.0)' }],
+        outputs: [{ name: 'p', type: 'vec3' }],
+        expr: I => `pt_hypLog(pt_hypBoost(pt_hypExp(${I.p}), ${I.offset}))`
+    }),
+
+    'SierpinskiTetrahedron': libNode({
+        category: C,
+        displayTitle: 'Sierpinski Tetrahedron',
+        description: 'Sierpinski tetrahedron fractal SDF (folded iterated function system): size = half the bounding cube, iterations = levels of holes (0 = a plain tetrahedron, 4-8 typical). trap = orbit trap (small near the fractal\'s inner vertices) for colouring.',
+        inputs: [
+            P,
+            CENTER3,
+            { name: 'size', type: 'float', default: '1.0' },
+            { name: 'iterations', type: 'float', default: '5.0' }
+        ],
+        outputs: [{ name: 'd', type: 'float' }, { name: 'trap', type: 'float' }],
+        body: (I, { v }) => ({
+            code: [
+                `float ${v}_tr;`,
+                `float ${v}_sd = pt_sdSierpinski(${I.p} - ${I.center}, ${I.size}, ${I.iterations}, ${v}_tr);`
+            ].join('\n'),
+            out: { d: `${v}_sd`, trap: `${v}_tr` }
+        })
+    }),
+
+    'MengerSponge': prim('Menger sponge fractal SDF: size = half the cube size, iterations = levels of holes (0 = a plain cube, 3-5 typical).',
+        [{ name: 'size', type: 'float', default: '1.0' }, { name: 'iterations', type: 'float', default: '4.0' }],
+        (I, v) => `pt_sdMenger(${v}_q, ${I.size}, ${I.iterations})`),
+
+    'TwoBoneLimb': libNode({
+        category: C,
+        displayTitle: 'Two-Bone Limb',
+        description: 'Forward kinematics of a two-bone limb (thigh + shin, upper arm + forearm) swinging in the plane of forward and up: the first bone leaves root at angle swing from straight down (positive = towards forward), the second turns a further bend (knees: negative, elbows: positive). Outputs the joint (knee / elbow) and end (foot / hand) positions, e.g. for Capsule a / b. Runs at control rate when its inputs do (Time, Params, LFOs).',
+        inputs: [
+            { name: 'root', type: 'vec3', default: 'vec3(0.0, 1.0, 0.0)', description: 'Hip / shoulder position' },
+            { name: 'swing', type: 'float', default: '0.0', description: 'First bone angle from straight down (radians, positive = forward)' },
+            { name: 'bend', type: 'float', default: '0.0', description: 'Second bone angle relative to the first (radians)' },
+            { name: 'length1', type: 'float', default: '0.45' },
+            { name: 'length2', type: 'float', default: '0.45' },
+            { name: 'forward', type: 'vec3', default: 'vec3(1.0, 0.0, 0.0)' },
+            { name: 'up', type: 'vec3', default: 'vec3(0.0, 1.0, 0.0)' }
+        ],
+        outputs: [
+            { name: 'joint', type: 'vec3' },
+            { name: 'end', type: 'vec3' }
+        ],
+        body: (I, { v }) => ({
+            code: [
+                `vec3 ${v}_f = normalize(${I.forward});`,
+                `vec3 ${v}_u = normalize(${I.up});`,
+                `float ${v}_a = ${I.swing};`,
+                `float ${v}_b = ${v}_a + ${I.bend};`,
+                `vec3 ${v}_j = ${I.root} + ${I.length1} * (sin(${v}_a) * ${v}_f - cos(${v}_a) * ${v}_u);`
+            ].join('\n'),
+            out: { joint: `${v}_j`, end: `(${v}_j + ${I.length2} * (sin(${v}_b) * ${v}_f - cos(${v}_b) * ${v}_u))` }
+        }),
+        js: I => {
+            const norm = w => { const l = Math.hypot(w[0], w[1], w[2]) || 1; return [w[0] / l, w[1] / l, w[2] / l]; };
+            const f = norm(I.forward), u = norm(I.up);
+            const step = (from, a, len) => [0, 1, 2].map(k => from[k] + len * (Math.sin(a) * f[k] - Math.cos(a) * u[k]));
+            const joint = step(I.root, I.swing, I.length1);
+            return { joint, end: step(joint, I.swing + I.bend, I.length2) };
+        }
+    }),
+
     'Repeat3D': libNode({
         category: C,
         description: 'Infinitely repeats space every `spacing` units per axis (0 = no repeat on that axis).',

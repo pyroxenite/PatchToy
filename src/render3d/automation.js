@@ -1,10 +1,11 @@
 /**
- * Render 3D in the automation API (MCP tools): list_node_types notes, get_project stats,
+ * Render 3D (and Bloom) in the automation API (MCP tools): list_node_types notes, get_project stats,
  * render_preview sizes, compile reports, dynamic item ports, load_model.
  * Installed by src/automation/AutomationAPI.js (one call at its end).
  */
 import { R3D } from './runtime.js';
 import { createModelNode, assignModelBytes } from './ModelNode.js';
+import { BLOOM_RUNTIME_KEYS } from './BloomNode.js';
 
 const NOTES = {
     Render3D: [
@@ -24,7 +25,12 @@ const NOTES = {
         "Load a glTF 2.0 file: drop a .glb on the canvas, load_model {path | url} (MCP), or data.src = URL / data URL. Supported: meshes + node hierarchy, PBR metal/rough (base colour, metal/rough, normal, emissive, occlusion textures; alpha mask / blend; KHR_materials_unlit), vertex colours, skinning (up to 4 weights, 1024 joints), animation clips (translation / rotation / scale, linear / step / cubic spline). Not supported: Draco / meshopt compression (a clear error), morph targets, KHR_texture_transform, multiple uv sets.",
         "clip = animation index (-1 = rest pose), time = seconds (default u_time; wire Beat.time to dance on the beat). get_project reports model {name, bytes, meshes, primitives, triangles, joints, clips, status}.",
     ],
+    Bloom: [
+        "Wire the scene colour (linear HDR: emissive values above 1, e.g. a colour x 4, a Raymarch colour, Render 3D color with tonemap linear) into in, and Bloom.color into the Preview (or a TextureSample / Feedback / Render 3D background). This replaces the old pattern of a Feedback render target + TextureBlur chain + BrightPass custom node: no frame of delay, and the blur is wide and stable.",
+        "threshold / knee / intensity / radius are live: set_node_data on them (or a connected Param / Time / ScenePresence) never recompiles. data.maxSize caps the long side of the render (default 1920). Rendering is lazy (once per frame when an output is bound; hidden scenes cost nothing). get_project reports bloom {size, levels, format, gpu_mb, cpu_ms, renders, program_links, params}.",
+    ],
 };
+
 
 const CATEGORY_NOTE = 'Render 3D node (rasterized geometry): only meaningful upstream of a Render 3D node (see list_node_types Render3D).';
 
@@ -34,6 +40,7 @@ export function installRender3DAutomation(AutomationAPI, AutomationError) {
     const baseNotes = P._typeNotes;
     P._typeNotes = function (name, def) {
         const notes = baseNotes.call(this, name, def);
+        if (def && def.isBloom) { notes.push(...NOTES.Bloom); return notes; }
         if (!def || def.category !== 'render3d') return notes;
         if (NOTES[name]) notes.push(...NOTES[name]);
         else if (def.isGeometryNode) notes.push('Geometry: params are CPU values (inline fields, or a control-rate cable such as a Param: the mesh is rebuilt when they change). Wire geometry into Mesh.geometry.');
@@ -57,6 +64,7 @@ export function installRender3DAutomation(AutomationAPI, AutomationError) {
         const d = baseDescribe.call(this, node);
         try {
             if (node.isRender3DNode) d.render3d = node.describe();
+            if (node.isBloomNode) d.bloom = node.describe();
             if (node.isModelNode && typeof node.describeModel === 'function') d.model = node.describeModel();
         } catch (e) { /* ignore */ }
         return d;
@@ -99,21 +107,51 @@ export function installRender3DAutomation(AutomationAPI, AutomationError) {
         }
     };
 
-    // compile: Render 3D programs are part of the report (a failing one fails the compile)
+    // compile: Render 3D and Bloom programs are part of the report (a failing one fails the compile)
     const baseReport = P._compileReport;
     P._compileReport = function (opts = {}) {
         const out = baseReport.call(this, opts);
         const nodes = this.graph.nodes.filter(n => n.isRender3DNode).sort((a, b) => a.id - b.id);
-        if (!nodes.length) return out;
-        out.render3d = nodes.map(n => {
-            const c = n.compiled;
-            const rep = { id: n.id, ok: !(n.compileErrors && n.compileErrors.length), draws: c ? c.draws.length : 0, lights: c ? c.lights.length : 0 };
-            if (!rep.ok) rep.errors = n.compileErrors.slice();
-            if (c && c.warnings.length) rep.warnings = c.warnings.slice();
-            if (opts.include_source && c) rep.sources = c.draws.map(d => ({ node: d.node.id, vertex: d.vs, fragment: d.fs }));
-            return rep;
-        });
-        if (out.render3d.some(r => !r.ok)) out.ok = false;
+        if (nodes.length) {
+            out.render3d = nodes.map(n => {
+                const c = n.compiled;
+                const rep = { id: n.id, ok: !(n.compileErrors && n.compileErrors.length), draws: c ? c.draws.length : 0, lights: c ? c.lights.length : 0 };
+                if (!rep.ok) rep.errors = n.compileErrors.slice();
+                if (c && c.warnings.length) rep.warnings = c.warnings.slice();
+                if (opts.include_source && c) rep.sources = c.draws.map(d => ({ node: d.node.id, vertex: d.vs, fragment: d.fs }));
+                return rep;
+            });
+            if (out.render3d.some(r => !r.ok)) out.ok = false;
+        }
+        const blooms = this.graph.nodes.filter(n => n.isBloomNode).sort((a, b) => a.id - b.id);
+        if (blooms.length) {
+            out.bloom = blooms.map(n => {
+                const c = n.compiled;
+                const rep = { id: n.id, ok: !(n.compileErrors && n.compileErrors.length) };
+                if (!rep.ok) rep.errors = n.compileErrors.slice();
+                if (c && c.warnings.length) rep.warnings = c.warnings.slice();
+                if (opts.include_source && c && c.fs) rep.fragment = c.fs;
+                return rep;
+            });
+            if (out.bloom.some(r => !r.ok)) out.ok = false;
+        }
+        return out;
+    };
+
+    // set_node_data: Bloom parameters (and maxSize) are read every render, no recompile
+    const baseSetNodeData = P.setNodeData;
+    P.setNodeData = function (params = {}) {
+        const node = params && params.id !== undefined ? this.graph.nodes.find(n => String(n.id) === String(params.id)) : null;
+        const keys = node && node.isBloomNode && params.data && typeof params.data === 'object' ? Object.keys(params.data) : [];
+        if (!keys.length || !keys.every(k => BLOOM_RUNTIME_KEYS.has(k))) return baseSetNodeData.call(this, params);
+        const res = this._applyData(node, params.data);
+        this.graph.render();
+        this.graph.onUniformValueChanged?.(node);
+        this.activity(`updated Bloom #${node.id}`);
+        const out = { node: this.describeNode(node), changed: res.changed, recompiled: false, uniform_update: true };
+        if (res.ignoredWhileConnected.length) {
+            out.note = `Inline value(s) for ${res.ignoredWhileConnected.join(', ')} are stored but unused while the input is connected (disconnect it to use them).`;
+        }
         return out;
     };
 

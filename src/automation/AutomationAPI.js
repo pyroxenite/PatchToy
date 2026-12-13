@@ -1169,8 +1169,8 @@ export class AutomationAPI {
 
         // (prepare() nodes such as ForLoopStart adopt the connected type at compile time)
         const isAny = TypeRegistry?.isAny?.(inType) || typeof toNode.definition?.prepare === 'function';
-        // (a texture into a Preview is shown directly: no conversion needed)
-        const shownTexture = outType === 'sampler2D' && toNode.isPreviewNode;
+        // (a texture into a Preview is shown directly, a Bloom samples it: no conversion needed)
+        const shownTexture = outType === 'sampler2D' && (toNode.isPreviewNode || toNode.definition?.isBloom);
         if (outType && !isAny && !shownTexture && !TypeRegistry?.isAny?.(outType) && !TypeRegistry?.isStruct?.(outType) && TypeSystem?.canConvert && !TypeSystem.canConvert(outType, inType)) {
             warnings.push(`${outType} -> ${inType} has no automatic conversion; the shader may not compile`);
         }

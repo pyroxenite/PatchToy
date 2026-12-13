@@ -155,7 +155,7 @@ function typed(compiler, node, input, want) {
 }
 
 /** Uniform values of the current compile (copies), like compileFromNodeAsOutput. */
-function uniformValues(compiler) {
+export function uniformValues(compiler) {
     return Array.from(compiler.uniforms)
         .filter(u => typeof u === 'object' && (u.value !== undefined || u.feedbackNodeId !== undefined || u.microphoneNodeId !== undefined || u.midiCCNodeId !== undefined))
         .map(u => {

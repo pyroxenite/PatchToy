@@ -318,6 +318,114 @@ export const GLSL_LIB = {
 }`,
 
     // ------------------------------------------------------------------
+    // Hyperbolic space H3 (hyperboloid model, Minkowski signature +++-).
+    // Points are vec4(x, y, z, w) with x^2 + y^2 + z^2 - w^2 = -1, the origin is (0, 0, 0, 1).
+    // "Exponential coordinates" at the origin: a vec3 whose direction is the geodesic direction
+    // and whose length is the hyperbolic distance, so straight rays from the origin are geodesics
+    // with arc length = Euclidean length (the stock Raymarch then marches true hyperbolic distances).
+    // ------------------------------------------------------------------
+
+    /** Exponential coordinates -> hyperboloid point. */
+    pt_hypExp: `vec4 pt_hypExp(vec3 p) {
+    float r = length(p);
+    vec3 d = r > 1e-7 ? p / r : vec3(0.0);
+    return vec4(sinh(r) * d, cosh(r));
+}`,
+
+    /** Hyperboloid point -> exponential coordinates at the origin. */
+    pt_hypLog: `vec3 pt_hypLog(vec4 X) {
+    float l = length(X.xyz);
+    return l > 1e-7 ? X.xyz * (asinh(l) / l) : vec3(0.0);
+}`,
+
+    /** The hyperbolic translation that moves the origin to pt_hypExp(v), applied to X. */
+    pt_hypBoost: `vec4 pt_hypBoost(vec4 X, vec3 v) {
+    float d = length(v);
+    if (d < 1e-7) return X;
+    vec3 u = v / d;
+    float ux = dot(u, X.xyz);
+    return vec4(X.xyz + ((cosh(d) - 1.0) * ux + sinh(d) * X.w) * u, cosh(d) * X.w + sinh(d) * ux);
+}`,
+
+    /**
+     * Folds X into the base cell of the order-5 cubic honeycomb {4,3,5} (cubes, five around
+     * every edge; Klein faces x, y, z = +-A) by Lorentz reflections in the cell faces. C is
+     * reflected along (the camera), n counts the reflections.
+     */
+    pt_hypFold435: `vec4 pt_hypFold435(vec4 X, inout vec4 C, inout float n) {
+    const float A = 0.48586827;
+    const float K = 1.14412281; // 1 / sqrt(1 - A^2)
+    for (int it = 0; it < 32; it++) {
+        bool moved = false;
+        for (int j = 0; j < 3; j++) {
+            for (int k = 0; k < 2; k++) {
+                float s = k == 0 ? 1.0 : -1.0;
+                vec4 N = vec4(j == 0 ? s : 0.0, j == 1 ? s : 0.0, j == 2 ? s : 0.0, A) * K;
+                float d = dot(X.xyz, N.xyz) - X.w * N.w;
+                if (d > 1e-6) {
+                    X -= 2.0 * d * N;
+                    C -= 2.0 * (dot(C.xyz, N.xyz) - C.w * N.w) * N;
+                    n += 1.0;
+                    moved = true;
+                }
+            }
+        }
+        if (!moved) break;
+    }
+    return X;
+}`,
+
+    /** Hyperbolic distances from X (inside the {4,3,5} base cell) to its nearest and second nearest faces. */
+    pt_hypWalls435: `vec2 pt_hypWalls435(vec4 X) {
+    const float A = 0.48586827;
+    const float K = 1.14412281;
+    vec3 a = abs(X.xyz);
+    vec3 g = asinh(max((A * X.w - a) * K, vec3(0.0)));
+    float m1 = min(g.x, min(g.y, g.z));
+    float m3 = max(g.x, max(g.y, g.z));
+    return vec2(m1, g.x + g.y + g.z - m1 - m3);
+}`,
+
+    /** Sierpinski tetrahedron (KIFS), half-size 1 before scaling; trap = orbit trap for colouring. */
+    pt_sdSierpinski: `float pt_sdSierpinski(vec3 p, float size, float iters, out float trap) {
+    float sz = max(size, 1e-4);
+    vec3 z = p / sz;
+    float s = 1.0;
+    trap = 1e9;
+    for (int i = 0; i < 12; i++) {
+        if (float(i) >= iters) break;
+        if (z.x + z.y < 0.0) z.xy = -z.yx;
+        if (z.x + z.z < 0.0) z.xz = -z.zx;
+        if (z.y + z.z < 0.0) z.zy = -z.yz;
+        z = z * 2.0 - vec3(1.0);
+        s *= 2.0;
+        trap = min(trap, dot(z, z));
+    }
+    trap = sqrt(min(trap, 1e8));
+    return (max(abs(z.x + z.y) - z.z, abs(z.x - z.y) + z.z) - 1.0) / sqrt(3.0) / s * sz;
+}`,
+
+    /** Menger sponge, half-size 1 before scaling. */
+    pt_sdMenger: `float pt_sdMenger(vec3 p, float size, float iters) {
+    float sz = max(size, 1e-4);
+    vec3 z = p / sz;
+    vec3 q = abs(z) - vec3(1.0);
+    float d = length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+    float s = 1.0;
+    for (int m = 0; m < 8; m++) {
+        if (float(m) >= iters) break;
+        vec3 a = mod(z * s, 2.0) - 1.0;
+        s *= 3.0;
+        vec3 r = abs(1.0 - 3.0 * abs(a));
+        float da = max(r.x, r.y);
+        float db = max(r.y, r.z);
+        float dc = max(r.z, r.x);
+        d = max(d, (min(da, min(db, dc)) - 1.0) / s);
+    }
+    return d * sz;
+}`,
+
+    // ------------------------------------------------------------------
     // 3D signed distance functions (Inigo Quilez, MIT)
     // ------------------------------------------------------------------
 

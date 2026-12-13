@@ -11,10 +11,9 @@ import { Node } from '../nodes/Node.js';
 import { COLORS, FONTS } from '../ui/theme.js';
 import { drawLabel, fitText } from '../rendering/NodePainter.js';
 import { clock } from '../core/Clock.js';
-import { quality } from '../rendering/QualityGovernor.js';
 import { presentTexture, programCache, quadBuffer } from '../rendering/glResources.js';
 import { renderLoop } from '../rendering/RenderLoop.js';
-import { R3D, cpuInput, inputIndex, textureSizeOf } from './runtime.js';
+import { R3D, cpuInput, inputIndex, textureSizeOf, targetSizeFor, registerOwnUniforms } from './runtime.js';
 import { compileRender3D, withDefines } from './compile.js';
 import { R3Targets, R3ShadowMap, GLStateGuard, bindProgramUniforms, setDefaultAttribs, thumbProgram, glCaps } from './gl.js';
 import { defaultBoxMesh } from './objectNodes.js';
@@ -27,15 +26,6 @@ const BLEND_BUFFERS = [0x8CE0, 0, 0]; // COLOR_ATTACHMENT0, NONE, NONE
 
 function itemInput(k) {
     return { name: `item${k}`, type: 'any', description: 'A Mesh, Model, Group 3D or light to draw (connecting the last free input adds one)' };
-}
-
-// Largest output shown recently (QualityGovernor.outputs), scanned without allocations
-const scan = { best: null, prev: null, area: 0, now: 0 };
-function scanOutput(o, kind) {
-    if (scan.now - o.at > 700) return;
-    if (kind === 'previews') { scan.prev = o; return; }
-    const a = o.w * o.h * (o.scale || 1) * (o.scale || 1);
-    if (a > scan.area) { scan.area = a; scan.best = o; }
 }
 
 const dummyShadow = new WeakMap();
@@ -377,21 +367,11 @@ export class Render3DNode extends Node {
 
     /** Live values of the uniforms only these programs use (Params, constants in uniform mode). */
     registerUniforms() {
-        const app = R3D.app;
-        const reg = this.graph && this.graph.uniformRegistry;
-        const cm = app && app.compilationManager;
-        if (!reg || !cm || !this.compiled || typeof cm.findNodeByRemappedName !== 'function') return;
+        if (!this.compiled) return;
         const lists = [];
         for (const d of this.compiled.draws) { lists.push(d.uniforms); if (d.shadowUniforms) lists.push(d.shadowUniforms); }
         if (this.compiled.background) lists.push(this.compiled.background.uniforms);
-        for (const list of lists) {
-            for (const u of list) {
-                if (u.feedbackNodeId !== undefined || u.microphoneNodeId !== undefined || u.midiCCNodeId !== undefined || u.type === 'sampler2D') continue;
-                if (reg.hasUniform(u.name)) continue;
-                const src = cm.findNodeByRemappedName(u.name);
-                if (src) reg.registerUniform(u.name, u.type, u.value, src);
-            }
-        }
+        registerOwnUniforms(this.graph, lists);
     }
 
     // ------------------------------------------------------------------ textures (consumers)
@@ -419,36 +399,8 @@ export class Render3DNode extends Node {
 
     /** Render size: the output being shown (auto) or data.width x height (fixed). */
     targetSize(gl) {
-        const d = this.data;
-        const caps = glCaps(gl);
-        let w, h;
-        const ov = R3D.sizeOverride;
-        if (ov && d.size !== 'fixed') { w = ov.w; h = ov.h; }
-        else if (d.size === 'fixed') { w = d.width; h = d.height; }
-        else {
-            scan.now = performance.now();
-            let best = null, area = 0, prev = null;
-            quality.outputs.forEach(scanOutput);
-            best = scan.best; prev = scan.prev;
-            scan.best = scan.prev = null; scan.area = 0;
-            void area;
-            if (!best) best = prev;
-            if (best) { w = best.w * (best.scale || 1); h = best.h * (best.scale || 1); }
-            else { w = 640; h = 400; }
-        }
-        const max = Math.min(Math.max(64, d.maxSize || 1920), caps.maxTexture);
-        const long = Math.max(w, h);
-        if (long > max && !(ov && d.size !== 'fixed')) { w = w * max / long; h = h * max / long; }
-        w = Math.max(16, Math.min(caps.maxTexture, Math.round(w)));
-        h = Math.max(16, Math.min(caps.maxTexture, Math.round(h)));
-        // Hysteresis: keep the current size for tiny changes (no realloc churn)
         const t = this.targets;
-        if (t && t.w && !(ov && d.size !== 'fixed') && Math.abs(t.w - w) <= Math.max(2, t.w * 0.02) && Math.abs(t.h - h) <= Math.max(2, t.h * 0.02) && Math.abs(t.w / t.h - w / h) < 0.01) {
-            return this._size || (this._size = [t.w, t.h]);
-        }
-        const out = this._size || (this._size = [0, 0]);
-        out[0] = w; out[1] = h;
-        return out;
+        return targetSizeFor(this.data, glCaps(gl).maxTexture, t ? t.w : 0, t ? t.h : 0, this._size || (this._size = [0, 0]));
     }
 
     isFresh() {

@@ -135,6 +135,23 @@ user pages, a public gallery and forks. Projects saved with 1.x open unchanged.
   param kind, edited with a corner editor in the Parameters panel and on the node: drag
   the corners (Shift for a symmetric trapezoid), drag inside to move, double-click to reset.
   Pull a cable from the corners input to empty canvas to create the param.
+- **Two-Bone Limb**: forward kinematics for legs and arms (root, swing, bend, two lengths ->
+  knee / elbow and foot / hand), at control rate when driven by Time and Params.
+- **Trail History** + **Trail Sample**: record up to 8 moving points (plus a beat stamp) at a
+  fixed rate, then read where each was N seconds ago, interpolated, in any shader or Render 3D
+  instance sub-graph: motion trails and ribbons without a hand-built Feedback buffer.
+- **Hyperbolic Fold 3D** + **Hyperbolic Move**: hyperbolic space with the stock Raymarch. The
+  scene point is read as exponential coordinates at the camera (straight rays are geodesics,
+  march steps are hyperbolic distances), moved by true isometries of H3 and folded into the
+  order-5 cubic honeycomb {4,3,5}; outputs the in-cell point, face / edge distances and the
+  camera distance. travel flies forever along a line of cells.
+- **Sierpinski Tetrahedron** and **Menger Sponge** fractal SDFs.
+- **Bloom**: HDR bloom of the current frame in one node, replacing the Feedback render
+  target + TextureBlur chain + BrightPass custom node pattern (no frame of delay). Soft-knee
+  threshold, a 6-level 13-tap downsample chain and tent-filtered upsampling in RGBA16F;
+  outputs `color` (in + bloom) and `bloom` textures. threshold / knee / intensity / radius
+  are live (Params, ScenePresence, inline values never recompile); the size follows the
+  output being shown (capped by `data.maxSize`) and it renders lazily, once per frame.
 
 ### Patching
 - **Node groups** (subgraphs): group, collapse, enter / exit with a zoom transition (also

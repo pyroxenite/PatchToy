@@ -1,13 +1,15 @@
 /**
  * Render 3D entry point: node classes for the NodeFactory, the app hooks (compile with
  * the previews, live uniform registration, compile errors), scroll-to-zoom over a node
- * preview and .glb / .gltf drops on the canvas.
+ * preview and .glb / .gltf drops on the canvas. The Bloom effect node (BloomNode.js)
+ * owns programs and render targets the same way and goes through the same hooks.
  *
  *   installRender3D(app)       once, from main.js
- *   render3dNodeClass(def)     NodeFactory: class for a Render 3D definition (or null)
+ *   render3dNodeClass(def)     NodeFactory: class for a Render 3D / Bloom definition (or null)
  */
 import { R3D } from './runtime.js';
 import { Render3DNode } from './Render3DNode.js';
+import { BloomNode } from './BloomNode.js';
 import { GeometryNode, MeshNode, GroupNode } from './objectNodes.js';
 import { ModelNode, loadModelFile } from './ModelNode.js';
 import { registerNodeClassResolver } from './registry.js';
@@ -17,6 +19,7 @@ export { R3D };
 export function render3dNodeClass(def) {
     if (!def) return null;
     if (def.isRender3D) return Render3DNode;
+    if (def.isBloom) return BloomNode;
     if (def.isGeometryNode) return GeometryNode;
     if (def.isModelNode) return ModelNode;
     if (def.isRender3DObject) return MeshNode;
@@ -32,12 +35,13 @@ class Render3DManager {
         this.lastErrors = [];
     }
 
+    /** Nodes with their own programs: Render 3D and Bloom. */
     nodes() {
         const g = this.app.nodeGraph;
-        return g ? g.nodes.filter(n => n.isRender3DNode) : [];
+        return g ? g.nodes.filter(n => n.isRender3DNode || n.isBloomNode) : [];
     }
 
-    /** Compile every Render 3D node (CompilationManager.compile, after the Feedback passes). */
+    /** Compile every Render 3D / Bloom node (CompilationManager.compile, after the Feedback passes). */
     compileAll() {
         R3D.epoch++;
         const fr = this.app.feedbackRenderer;
@@ -64,7 +68,8 @@ class Render3DManager {
         for (const n of this.nodes()) {
             if (!n.compileErrors || !n.compileErrors.length) continue;
             n.hasError = true;
-            for (const e of n.compileErrors) lines.push(`ERROR: Render 3D #${n.id}: ${e}`);
+            // (Bloom errors start with "Bloom #id")
+            for (const e of n.compileErrors) lines.push(n.isBloomNode ? `ERROR: ${e}` : `ERROR: Render 3D #${n.id}: ${e}`);
             const ids = (n.compiled && n.compiled.errorNodeIds) || [];
             for (const id of ids) {
                 const node = graph.nodes.find(x => x.id === id);
