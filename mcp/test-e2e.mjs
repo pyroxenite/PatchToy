@@ -35,6 +35,20 @@ function check(cond, label, extra) {
     else { failures++; console.log(`  FAIL ${label}${extra !== undefined ? ' -> ' + (typeof extra === 'string' ? extra : JSON.stringify(extra).slice(0, 600)) : ''}`); }
 }
 
+// Poll get() until ok(value) holds or timeout ms pass; returns the last value. For checks that
+// depend on rendered frames: CI's headless Chrome renders WebGL in software (SwiftShader) at a
+// few frames per second, so a fixed sleep that is plenty on a GPU can be a handful of frames.
+// On a fast machine the first read already passes and nothing waits.
+async function waitFor(get, ok, { timeout = 20000, interval = 300 } = {}) {
+    const t0 = Date.now();
+    let v = await get();
+    while (!ok(v) && Date.now() - t0 < timeout) {
+        await new Promise(r => setTimeout(r, interval));
+        v = await get();
+    }
+    return v;
+}
+
 // Minimal container readers for the output toolkit checks (no ffprobe needed)
 function readMp4(buf) {
     const out = { samples: null, duration: null, width: null, height: null };
@@ -1133,6 +1147,7 @@ try {
     check(!res.isError, 'create_custom_node GlowDots (sampler2D input + texelFetch loop)', textOf(res).slice(0, 300));
     res = await call('create_custom_node', { name: DEMO_LYRICS.glslName, glsl: DEMO_LYRICS.glsl });
     check(!res.isError, 'create_custom_node LyricWarp (sampler2D input)', textOf(res).slice(0, 300));
+    const tTex = Date.now();
     res = await call('build_graph', {
         nodes: [
             { key: 'tuv', type: 'UV' },
@@ -1157,13 +1172,21 @@ try {
     const okOf = (d, id) => d?.compile?.previews?.find(x => x.id === id)?.ok === true;
     check(!data?.errors && okOf(data, tIds.pdots) && okOf(data, tIds.plyr) && okOf(data, tIds.pfb), 'build_graph with JS texture outputs compiles (Preview, custom GLSL, Feedback)', textOf(res).slice(0, 600));
     await new Promise(r => setTimeout(r, 1800));
-    data = jsonOf(await call('get_project', {}));
+    // Wait for 20+ frames (seconds on a software-GL runner)
+    data = await waitFor(async () => jsonOf(await call('get_project', {})),
+        d => d?.nodes?.find(n => n.id === tIds.walk)?.js?.textures?.points?.uploads > 20);
     const walkJs = data?.nodes?.find(n => n.id === tIds.walk)?.js;
     const lyrJs = data?.nodes?.find(n => n.id === tIds.lyr)?.js;
     check(walkJs?.status === 'running' && walkJs?.values?.points === 'data 32x1x4' && walkJs?.textures?.points?.format === 'rgba32f' && walkJs.textures.points.uploads > 20,
         'dataTexture -> 32x1 RGBA32F texture uploaded every frame', walkJs);
+    // The canvas is redrawn when the beat count changes. Audio is off here, so the beat clock
+    // coasts at 120 BPM (2 beats a second of wall time): at most that many draws, plus the
+    // first one, plus slack. Uploading every frame would exceed it (20+ frames in this window)
+    // whatever the frame rate, whereas a ratio to the frame count only holds on fast renderers.
+    const maxDraws = Math.ceil(2 * (Date.now() - tTex) / 1000) + 3;
     check(lyrJs?.status === 'running' && lyrJs?.values?.words === 'canvas 512x256' && lyrJs?.textures?.words?.uploads >= 1 &&
-        lyrJs.textures.words.uploads < walkJs.textures.points.uploads / 3, 'canvas texture is uploaded only when drawn (once per beat)', { lyr: lyrJs?.textures, walk: walkJs?.textures });
+        lyrJs.textures.words.uploads <= maxDraws,
+        'canvas texture is uploaded only when drawn (once per beat)', { lyr: lyrJs?.textures, walk: walkJs?.textures, max_draws: maxDraws });
     const rd = jsonOf(await call('render_preview', { preview_id: tIds.pdots, width: 64, height: 64 }));
     const rl = jsonOf(await call('render_preview', { preview_id: tIds.plyr, width: 64, height: 64 }));
     const rf = jsonOf(await call('render_preview', { preview_id: tIds.pfb, width: 64, height: 64 }));
@@ -1245,7 +1268,7 @@ try {
             { key: 'psq', type: 'RawSqrt' },
             { key: 'pnan', type: 'ValueDisplay' },
             { key: 'psin', type: 'Sin' },
-            { key: 'pplot', type: 'Plot', data: { seconds: 3 } },
+            { key: 'pplot', type: 'Plot', data: { seconds: 20 } }, // room for 20+ samples at software-GL frame rates
             { key: 'puv', type: 'UV' },
             { key: 'pstats', type: 'FrameStats' },
             { key: 'pfree', type: 'ValueDisplay' },
@@ -1276,13 +1299,18 @@ try {
     check(ps?.status === 'ok' && ps.stats?.grid?.[0] === 64 && Math.abs(ps.stats.channels[0].mean - 0.5) < 0.01 && ps.stats.channels[0].min < 0.02 && ps.stats.channels[0].max > 0.98 && ps.stats.nan_samples === 0,
         'Frame Stats of UV: min ~0, max ~1, mean 0.5 over the coarse grid', ps?.stats);
     check(typeof data?.renderer?.format === 'string' && data.renderer.supported === true, 'read_probes reports the readback format / cost', data?.renderer);
-    res = await call('read_probes', { ids: [qIds.pplot], wait_ms: 1500, max_points: 60 });
+    // 20+ samples: one read on a GPU, several on a software-GL runner (a few frames a second)
+    res = await waitFor(() => call('read_probes', { ids: [qIds.pplot], wait_ms: 1500, max_points: 60 }), r => {
+        const h = probeOf(jsonOf(r), qIds.pplot)?.history?.values || [];
+        return h.length >= 20 && Math.max(...h) - Math.min(...h) > 0.3;
+    }, { timeout: 25000, interval: 0 });
     data = jsonOf(res);
     const pp = probeOf(data, qIds.pplot);
     const hv = pp?.history?.values || [];
     check(!res.isError && data?.count === 1 && pp?.status === 'ok' && hv.length >= 20 && hv.length <= 61 && pp.window && pp.window.max - pp.window.min > 0.3 && Math.max(...hv) - Math.min(...hv) > 0.3,
         'Plot of sin(time) records a varying history', pp && { samples: pp.samples, window: pp.window, n: hv.length });
-    const pv2 = probeOf(jsonOf(await call('read_probes', { ids: [qIds.pval], history: false })), qIds.pval);
+    const pv2 = await waitFor(async () => probeOf(jsonOf(await call('read_probes', { ids: [qIds.pval], history: false })), qIds.pval),
+        p => p?.value > pv?.value + 1);
     check(pv2?.value > pv.value + 1, 'Value Display on Time advances between reads', { before: pv?.value, after: pv2?.value });
     data = jsonOf(await call('get_project', {}));
     const gpNode = data?.nodes?.find(n => n.id === qIds.pnan);
@@ -1315,12 +1343,18 @@ try {
         data = jsonOf(res);
         if (data?.saved_abs) exported.push(data.saved_abs);
         const rtInfo = data?.saved_abs && fs.existsSync(data.saved_abs) ? readWebm(fs.readFileSync(data.saved_abs)) : null;
-        check(!res.isError && data?.mode === 'realtime' && data.duration_s > 1 && data.duration_s < 2.5 && rtInfo && rtInfo.blocks >= 20 && rtInfo.durationMs > 1000,
-            'start_recording realtime (auto-stop): MediaRecorder WebM with a Duration', { data: data && { ...data, saved_abs: undefined }, rtInfo });
+        // A real-time recording gets the frames the page renders in that wall time: 30+ on a GPU,
+        // a handful on a software-GL runner (which also drops some while encoding). Expect 20+
+        // frames in the file only when the page drew them.
+        const rtFps = data?.frames > 0 && data?.duration_s > 0 ? data.frames / data.duration_s : 0;
+        const rtMinBlocks = rtFps >= 20 ? 20 : 1;
+        check(!res.isError && data?.mode === 'realtime' && data.duration_s > 1 && data.duration_s < 2.5 && rtInfo && rtInfo.blocks >= rtMinBlocks && rtInfo.durationMs > 1000,
+            'start_recording realtime (auto-stop): MediaRecorder WebM with a Duration', { data: data && { ...data, saved_abs: undefined }, rtInfo, min_blocks: rtMinBlocks });
         res = await call('start_recording', { preview_id: vid, mode: 'realtime', width: 320, height: 180 });
         data = jsonOf(res);
         check(!res.isError && data?.recording === true, 'start_recording realtime without duration keeps recording', textOf(res).slice(0, 200));
-        await new Promise(r => setTimeout(r, 700));
+        // Long enough for ~20 frames and a MediaRecorder data chunk (1 s timeslice): 0.7 s on a GPU
+        await new Promise(r => setTimeout(r, rtFps >= 20 ? 700 : Math.min(10000, Math.max(2500, 20000 / Math.max(rtFps, 1)))));
         res = await call('stop_recording', {});
         data = jsonOf(res);
         if (data?.saved_abs) exported.push(data.saved_abs);
@@ -1468,9 +1502,10 @@ try {
     });
     data = jsonOf(res);
     await sleep(1200);
-    const smp = await nodeOf(data?.ids?.smp);
-    const v = smp?.control?.values?.value;
-    check(Array.isArray(v) && Math.abs(v[0] - 0.25) < 0.02 && Math.abs(v[1] - 0.75) < 0.02 && (await nodeOf(data?.ids?.sthr))?.control?.values?.gate === 1,
+    const nearUv = (s) => { const x = s?.control?.values?.value; return Array.isArray(x) && Math.abs(x[0] - 0.25) < 0.02 && Math.abs(x[1] - 0.75) < 0.02; };
+    const smp = await waitFor(() => nodeOf(data?.ids?.smp), nearUv);
+    const sthr = await waitFor(() => nodeOf(data?.ids?.sthr), n => n?.control?.values?.gate === 1);
+    check(nearUv(smp) && sthr?.control?.values?.gate === 1,
         'Sample reads a pixel value (UV at 0.25, 0.75) back to control rate and drives a Threshold', smp?.control);
 
     // 16. MIDI learn / mappings (no Web MIDI headless: simulate_midi feeds the bytes)
@@ -1640,7 +1675,7 @@ try {
             data = jsonOf(await call('io_bridge', {}));
             check(n?.io?.state === 'error' && /not allowed/.test(n.io.status) && data?.requested?.includes(`127.0.0.1:${oscPort + 1}`), 'a destination outside the allowlist is blocked and listed as requested', { io: n?.io, requested: data?.requested });
 
-            n = await nodeOf(io.si);
+            n = await waitFor(() => nodeOf(io.si), x => x?.control?.values?.text === '0.8125', { timeout: 10000 });
             check(n?.control?.values?.text === '0.8125' && n.control.values.value === 0.8125, 'Serial Out -> mock serial (echo) -> Serial In line + numbers', n?.control || n);
             data = jsonOf(await call('get_project', {}));
             check(data?.io?.opt_in === true && data.io.nodes === 5 && data.nodes?.find(x => x.id === io.oi)?.io?.messages >= 2, 'get_project reports I/O node status', data?.io);
@@ -1833,7 +1868,7 @@ try {
         let r = await read(1500);
         check(near(r.end?.slice(0, 3), [0, 0, 0]), 'Two-Bone Limb: straight down from (0, 1, 0)', r.end);
         await call('set_param', { label: 'Swing', value: Math.PI / 2 });
-        r = await read();
+        r = await waitFor(() => read(), x => near(x.end?.slice(0, 3), [1, 1, 0]));
         check(near(r.end?.slice(0, 3), [1, 1, 0]), 'Two-Bone Limb: swing 90 degrees points forward', r.end);
         check(near(r.mv?.slice(0, 3), [0.8, 0, 0]), 'Hyperbolic Move: collinear moves add their distances', r.mv);
         check(Math.abs(r.wall - 0.530638) < 1e-3, 'Hyperbolic Fold 3D: cell centre to face = atanh(A)', r.wall);
