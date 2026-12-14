@@ -764,9 +764,10 @@ try {
     check(g0?.stats?.blank === false && g1?.stats?.blank === false, 'u_spectrum (custom GLSL) and Spectrum Bars render', { glsl: g0?.stats, bars: g1?.stats });
     let st0 = jsonOf(await call('get_audio_status', {}));
     await new Promise(r => setTimeout(r, 800));
-    let st1 = jsonOf(await call('get_audio_status', {}));
-    const spec0 = st0?.textures?.textures?.find(t => t.kind === 'spectrum');
-    const spec1 = st1?.textures?.textures?.find(t => t.kind === 'spectrum');
+    const specOf = (st) => st?.textures?.textures?.find(t => t.kind === 'spectrum');
+    let st1 = await waitFor(async () => jsonOf(await call('get_audio_status', {})), st => specOf(st)?.uploads > specOf(st0)?.uploads);
+    const spec0 = specOf(st0);
+    const spec1 = specOf(st1);
     check(spec1 && spec1.mode === 'synth' && spec1.max > 0.1 && spec1.uploads > spec0.uploads, 'get_audio_status: spectrum texture live (synth), uploading every frame', { spec0, spec1 });
     check(st0?.textures?.program_links === st1?.textures?.program_links, 'no shader recompiles while audio textures update', { before: st0?.textures?.program_links, after: st1?.textures?.program_links });
     const nl = jsonOf(await call('list_node_types', { search: 'AudioTexture' }));
@@ -1074,19 +1075,20 @@ try {
     const jsId = data?.ids?.js;
     check(!data?.errors && data?.compile?.previews?.find(x => x.id === data?.ids?.pj)?.ok === true, 'build_graph JS node -> Preview compiles', textOf(res).slice(0, 500));
     await new Promise(r => setTimeout(r, 700));
-    const js1 = jsonOf(await call('get_project', {}))?.nodes?.find(n => n.id === jsId)?.js;
+    const jsOf = async () => jsonOf(await call('get_project', {}))?.nodes?.find(n => n.id === jsId)?.js;
+    const js1 = await waitFor(jsOf, j => j?.status === 'running' && Array.isArray(j?.values?.hue));
     await new Promise(r => setTimeout(r, 700));
-    const js2 = jsonOf(await call('get_project', {}))?.nodes?.find(n => n.id === jsId)?.js;
+    const js2 = await waitFor(jsOf, j => j && JSON.stringify(j.values?.hue) !== JSON.stringify(js1?.values?.hue));
     check(js1?.status === 'running' && Array.isArray(js1?.values?.hue) && typeof js1.values.speed === 'number', 'JS node runs and exposes typed outputs (speed float, hue vec3)', js1);
     check(js1 && js2 && JSON.stringify(js1.values.hue) !== JSON.stringify(js2.values.hue) && js2.recompiles === js1.recompiles, 'JS outputs change frame to frame without recompiling', { js1, js2 });
     res = await call('set_node_data', { id: jsId, data: { code: 'return { wave: float(Math.sin(time)), on: time > 0, pos: [0.25, 0.5] };' } });
     check(!res.isError, 'set_node_data sets JS code', textOf(res));
     await new Promise(r => setTimeout(r, 900));
-    data = jsonOf(await call('get_project', {}))?.nodes?.find(n => n.id === jsId);
+    data = await waitFor(async () => jsonOf(await call('get_project', {}))?.nodes?.find(n => n.id === jsId), n => n?.outputs?.join(',') === 'wave:float,on:bool,pos:vec2' && n?.js?.recompiles >= 1);
     check(data?.outputs?.join(',') === 'wave:float,on:bool,pos:vec2' && data?.js?.recompiles >= 1, 'a new return signature rebuilds the ports (one recompile)', data);
     res = await call('set_node_data', { id: jsId, data: { code: 'return float(missing.value);' } });
     await new Promise(r => setTimeout(r, 600));
-    data = jsonOf(await call('get_project', {}))?.nodes?.find(n => n.id === jsId)?.js;
+    data = await waitFor(jsOf, j => j?.status === 'error');
     check(data?.status === 'error' && /missing/.test(data?.error || ''), 'JS errors are reported on the node', data);
     res = await call('compile', {});
     check(!res.isError && jsonOf(res)?.previews?.find(x => x.id === pIds.pp)?.ok === true, 'a throwing JS node does not break the other previews', textOf(res).slice(0, 300));
@@ -1195,11 +1197,12 @@ try {
     check(rf?.stats?.blank === false && rf.stats.luma_max > 120, 'a Feedback pass samples the JS canvas texture', rf?.stats);
     res = await call('set_node_data', { id: tIds.walk, data: { code: 'return { points: dataTexture(new Float32Array(64), 16, 1) };' } });
     await new Promise(r => setTimeout(r, 900));
-    data = jsonOf(await call('get_project', {}))?.nodes?.find(n => n.id === tIds.walk);
+    const walkNode = async () => jsonOf(await call('get_project', {}))?.nodes?.find(n => n.id === tIds.walk);
+    data = await waitFor(walkNode, n => n?.js?.values?.points === 'data 16x1x4');
     check(data?.js?.values?.points === 'data 16x1x4' && data.js.recompiles > walkJs.recompiles && data.outputs[0] === 'points:sampler2D', 'changing the texture size recompiles (signature change)', data?.js);
     res = await call('set_node_data', { id: tIds.walk, data: { code: 'return { points: dataTexture([1, 2, 3], 0) };' } });
     await new Promise(r => setTimeout(r, 600));
-    data = jsonOf(await call('get_project', {}))?.nodes?.find(n => n.id === tIds.walk)?.js;
+    data = (await waitFor(walkNode, n => n?.js?.status === 'error'))?.js;
     check(data?.status === 'error' && /dataTexture/.test(data?.error || ''), 'texture helper errors are reported like other JS errors', data);
 
     // 14. Scenes: SceneSwitcher (one function per scene, CPU-side selection), ScenePresence, pinned renders
@@ -1245,7 +1248,7 @@ try {
     data = jsonOf(res);
     check(!res.isError && data?.switcher?.current === 2 && data.switcher.transitioning?.style === 'wipe' && data.switcher.evaluated?.length === 2, 'set_scene starts a transition (both scenes evaluated)', data?.switcher);
     await new Promise(r => setTimeout(r, 900));
-    data = jsonOf(await call('list_scenes', {}))?.switchers?.find(x => x.id === sIds.ssw);
+    data = await waitFor(async () => jsonOf(await call('list_scenes', {}))?.switchers?.find(x => x.id === sIds.ssw), sw => sw && !sw.transitioning);
     check(data?.current === 2 && !data.transitioning && JSON.stringify(data.evaluated) === '[2]', 'the transition finishes on the new scene', data);
     data = jsonOf(await call('set_scene', { scene: 'next', instant: true }))?.switcher;
     check(data?.current === 0 && !data.transitioning, "set_scene 'next' wraps around (instant)", data);
@@ -1414,7 +1417,7 @@ try {
     const compiles0 = cg?.control_rate?.compile_count;
     const lfoA = cg?.nodes?.find(n => n.id === cIds.lfo)?.control?.values?.out;
     await sleep(700);
-    cg = jsonOf(await call('get_project', {}));
+    cg = await waitFor(async () => jsonOf(await call('get_project', {})), p => { const v = p?.nodes?.find(n => n.id === cIds.lfo)?.control?.values?.out; return typeof v === 'number' && v !== lfoA; });
     const lfoB = cg?.nodes?.find(n => n.id === cIds.lfo)?.control?.values?.out;
     const tintNode = cg?.nodes?.find(n => n.id === cIds.tint);
     check(typeof lfoA === 'number' && typeof lfoB === 'number' && lfoA !== lfoB && cg.control_rate.compile_count === compiles0,
@@ -1437,9 +1440,12 @@ try {
     await sleep(300);
     await call('set_param', { node_id: lagIds.lp, value: 1 });
     await sleep(150);
-    const lag1 = (await nodeOf(lagIds.lag))?.control?.values?.out;
+    // First frames after the step (150 ms may hold no frame on a software-GL runner): poll fast,
+    // so the value is caught mid-glide (one frame is at most dt 0.25 s: 47% of the way with tau 0.4)
+    const lagOut = async () => (await nodeOf(lagIds.lag))?.control?.values?.out;
+    const lag1 = await waitFor(lagOut, v => v > 0.05, { timeout: 10000, interval: 50 });
     await sleep(2200);
-    const lag2 = (await nodeOf(lagIds.lag))?.control?.values?.out;
+    const lag2 = await waitFor(lagOut, v => v > 0.97, { timeout: 10000 });
     check(lag1 > 0.05 && lag1 < 0.8 && lag2 > 0.97, 'Lag glides towards a new Param value (control state across frames)', { lag1, lag2 });
 
     // Beat Divider -> Counter -> SceneSwitcher.scene (metronome 240 BPM: a scene change every beat)
@@ -1482,7 +1488,7 @@ try {
     data = jsonOf(res);
     const aIds = data?.ids || {};
     await sleep(250);
-    let addNode = await nodeOf(aIds.sum);
+    let addNode = await waitFor(() => nodeOf(aIds.sum), n => Math.abs(n?.control?.values?.out - 0.75) < 1e-6);
     const addRender = jsonOf(await call('render_preview', { preview_id: aIds.spv, width: 8, height: 8 }));
     check(addNode?.rate === 'control' && Math.abs(addNode?.control?.values?.out - 0.75) < 1e-6 && Math.abs(addRender?.stats?.mean_rgb?.[0] - 191) <= 1,
         'rate inference: Add of two Params runs at control rate (0.25 + 0.5 = 0.75 on screen)', { addNode, render: addRender?.stats?.mean_rgb });
@@ -1663,12 +1669,12 @@ try {
             res = await call('io_bridge', { action: 'configure', opt_in: true });
             check(!res.isError && jsonOf(res)?.opt_in === true, 'io_bridge configure opt_in');
             await sleep(1200);
-            n = await nodeOf(io.oi);
+            n = await waitFor(() => nodeOf(io.oi), x => Math.abs(x?.control?.values?.value - 0.25) < 1e-6 && x?.io?.state === 'ok', { timeout: 10000 });
             check(Math.abs(n?.control?.values?.value - 0.25) < 1e-6 && n?.control?.values?.addr === '/e2e/value' && n?.io?.state === 'ok', 'OSC Out -> bridge -> OSC In round-trips the value', n?.control || n);
             await call('set_param', { node_id: io.ip, value: 0.8125 });
             await sleep(600);
-            n = await nodeOf(io.oi);
-            const cnt = (await nodeOf(io.ic))?.control?.values?.count;
+            n = await waitFor(() => nodeOf(io.oi), x => Math.abs(x?.control?.values?.value - 0.8125) < 1e-6 && x?.control?.values?.count >= 2, { timeout: 10000 });
+            const cnt = (await waitFor(() => nodeOf(io.ic), x => x?.control?.values?.count >= 2, { timeout: 10000 }))?.control?.values?.count;
             check(Math.abs(n?.control?.values?.value - 0.8125) < 1e-6 && n?.control?.values?.count >= 2 && cnt >= 2, 'a new value round-trips and OSC In fires an event per message (Counter counts them)', { osc_in: n?.control?.values, counter: cnt });
 
             n = await nodeOf(io.ob);
