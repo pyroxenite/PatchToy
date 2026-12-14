@@ -71,6 +71,9 @@ jobs:
       - name: Visual report (no Linux goldens yet, non-blocking)
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.update_goldens) && hashFiles('tests/visual/golden-linux/manifest.json') == '' }}
         continue-on-error: true
+        # Every demo on SwiftShader takes longer than the job's 45 minutes: cut the report off
+        # here (non-blocking) instead of letting the whole job time out.
+        timeout-minutes: 15
         run: node tests/visual/run.mjs --max-warmup 10 --tolerance 3
 
       - name: Upload visual diffs
