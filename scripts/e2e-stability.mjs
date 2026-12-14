@@ -895,12 +895,20 @@ try {
                 return { preview: pv.id };
             });
             await sleep(3500);
-            const light = await p3.evaluate(async () => {
+            const readLight = () => p3.evaluate(async () => {
                 const { quality } = await import('/src/rendering/QualityGovernor.js');
                 const b = quality.governors.background;
                 return { active: b.active, scale: b.scale, what: b.history.map(h => h.what), display_hz: b.status().display_hz, avg_ms: b.avgMs };
             });
-            check(light.active && light.scale === 1 && !light.what.includes('down'), 'real frames, light patch: the background renders at 100 %', { setup, light });
+            let light = await readLight();
+            // A step being judged (software GL, below) settles within a few seconds
+            for (let i = 0; i < 20 && light.scale !== 1; i++) { await sleep(400); light = await readLight(); }
+            // On a GPU this patch keeps up and Auto never steps down. Software GL (CI's SwiftShader)
+            // misses the vsync even here: Auto may try one step, but it must find no gain, undo it
+            // and stay at 100 %.
+            const slowGl = light.avg_ms > 1000 / (light.display_hz || 60);
+            check(light.active && light.scale === 1 && (!light.what.includes('down') || (slowGl && light.what.includes('undo (no gain)'))),
+                'real frames, light patch: the background renders at 100 %', { setup, light, slow_gl: slowGl });
             await p3.evaluate(async (hz) => {
                 const { quality } = await import('/src/rendering/QualityGovernor.js');
                 const { renderLoop } = await import('/src/rendering/RenderLoop.js');
